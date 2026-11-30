@@ -73,9 +73,11 @@ _x_server_logs()
 {
   local f
 
-  echo "--- lightdm configuration"
-  sudo grep -h -v -E '^[[:space:]]*(#|$)' /etc/lightdm/lightdm.conf 2>/dev/null || true
-  sudo grep -r -h -v -E '^[[:space:]]*(#|$)' /etc/lightdm/lightdm.conf.d /usr/share/lightdm/lightdm.conf.d 2>/dev/null || true
+  # Only the keys about the X server and the greeter: other lightdm keys can
+  # hold secrets, like the XDMCP key.
+  echo "--- lightdm configuration (X server and greeter keys)"
+  sudo grep -r -H -E '^[[:space:]]*(\[|(type|xserver-command|xserver-allow-tcp|xserver-share|greeter-session|user-session|display-setup-script|display-stopped-script|minimum-display-number)[[:space:]]*=)' \
+    /etc/lightdm/lightdm.conf /etc/lightdm/lightdm.conf.d /usr/share/lightdm/lightdm.conf.d 2>/dev/null || true
 
   for f in /var/log/lightdm/lightdm.log.old /var/log/lightdm/lightdm.log; do
     sudo test -f "${f}" || continue
