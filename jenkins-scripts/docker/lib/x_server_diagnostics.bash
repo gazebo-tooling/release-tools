@@ -14,7 +14,7 @@
 # full process list, the environment or the unfiltered journal, which can
 # hold the credentials of the Jenkins agent.
 
-X_SERVER_FULL_DIAGNOSTICS=${X_SERVER_FULL_DIAGNOSTICS:-false}
+X_SERVER_FULL_DIAGNOSTICS=${X_SERVER_FULL_DIAGNOSTICS:-true}
 
 _x_server_pid()
 {
