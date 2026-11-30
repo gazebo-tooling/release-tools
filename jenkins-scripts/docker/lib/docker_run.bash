@@ -98,6 +98,14 @@ if [[ -d /dev/snd ]]; then
     DEVICE_SND="--device /dev/snd"
 fi
 
+# GPU builds share the X server of the agent. Record it before the build and
+# check it again when the script exits, also when the build fails.
+if $USE_GPU_DOCKER; then
+  . ${SCRIPT_DIR}/lib/x_server_diagnostics.bash
+  x_server_diagnostics_before
+  trap x_server_diagnostics_after EXIT
+fi
+
 # DOCKER_FIX is for workaround https://github.com/docker/docker/issues/14203
 sudo ${docker_cmd} run $EXTRA_PARAMS_STR  \
             -e DOCKER_FIX=''  \
