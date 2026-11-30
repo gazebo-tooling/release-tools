@@ -95,23 +95,30 @@ _x_server_logs()
 
   # NVIDIA Xid errors are logged as "NVRM: Xid ...". Case-sensitive on
   # purpose: other drivers log hardware addresses next to "XID".
-  echo "--- kernel: crashes and NVIDIA errors since boot"
-  sudo journalctl -k -b --no-pager -o short-iso-precise 2>/dev/null | grep -a -E 'segfault|NVRM|traps:|general protection' | cut -c1-300 | tail -n 60 || true
+  echo "--- kernel: crashes, OOM kills and NVIDIA errors since boot"
+  sudo journalctl -k -b --no-pager -o short-iso-precise 2>/dev/null | grep -a -E 'segfault|NVRM|traps:|general protection|Out of memory|oom-kill|Killed process' | cut -c1-300 | tail -n 60 || true
 
   echo "--- core dumps of Xorg"
   coredumpctl list --no-pager 2>/dev/null | grep -i xorg | tail -n 20 || true
 }
 
+# The jobs run with bash -x, which would trace every grep and awk program of
+# these functions. Silence it inside them and restore it at the end.
 x_server_diagnostics_before()
 {
+  local xtrace=${-//[^x]/}
+  { set +x; } 2>/dev/null
   X_SERVER_ID_BEFORE=$(_x_server_id)
   echo '# BEGIN SECTION: X server state before the build'
   _x_server_summary
   echo '# END SECTION'
+  if [[ -n ${xtrace} ]]; then set -x; fi
 }
 
 x_server_diagnostics_after()
 {
+  local xtrace=${-//[^x]/}
+  { set +x; } 2>/dev/null
   local id_after
   id_after=$(_x_server_id)
   echo '# BEGIN SECTION: X server state after the build'
@@ -126,4 +133,5 @@ x_server_diagnostics_after()
     _x_server_logs
   fi
   echo '# END SECTION'
+  if [[ -n ${xtrace} ]]; then set -x; fi
 }
