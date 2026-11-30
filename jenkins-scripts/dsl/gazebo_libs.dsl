@@ -213,7 +213,6 @@ void generate_brew_ci_job(gz_brew_ci_job, lib_name, branch, ci_config, arch)
 
 void add_win_devel_bat_call(gz_win_ci_job, lib_name, ws_checkout_dir, ci_config, pre_setup_script = "")
 {
-  def script_name_prefix = cleanup_library_name(lib_name)
   def conda_env = ci_config.system.version
   gz_win_ci_job.with
   {
@@ -226,7 +225,7 @@ void add_win_devel_bat_call(gz_win_ci_job, lib_name, ws_checkout_dir, ci_config,
               echo "Conda environment %CONDA_ENV_NAME% not found"
               exit 1
             )
-            call "./scripts/jenkins-scripts/${script_name_prefix}-default-devel-windows-amd64.bat"
+            call "./scripts/jenkins-scripts/lib/colcon-default-devel-windows.bat" ${lib_name}
             """.stripIndent())
     }
   }
@@ -739,7 +738,14 @@ collection_job_names.each { collection_name, job_names ->
     }
 
     configure { view ->
-      view / columns << "hudson.plugins.warnings.WarningsColumn" (plugin: 'warnings@5.0.1')
+      // warnings-ng issues column. Jenkins loads the view without calling its
+      // constructor, so set the fields the constructor would give a default.
+      view / columns << 'io.jenkins.plugins.analysis.core.columns.IssuesTotalColumn' {
+        selectTools(false)
+        tools()
+        name('# Issues')
+        type('TOTAL')
+      }
 
       def topPortlets = view / NodeBuilder.newInstance().topPortlets {}
 
