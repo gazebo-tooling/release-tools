@@ -216,3 +216,37 @@ test_dummy_job.with {
     numToKeep(25)
   }
 }
+
+// TEST ONLY, never merge: compiler cache (sccache) of gazebo-tooling/release-tools#1607
+// on a production agent. A gz-math branch CI job as gazebo_libs.dsl makes it,
+// pinned to the non GPU amd64 agents, with no triggers, mails or retries: run
+// it by hand. The first build fills the cache, the second one reads it.
+def sccache_job = job('_test_sccache_gz_math-ci-noble-amd64')
+OSRFLinuxCompilation.create(sccache_job)
+OSRFGitHub.create(sccache_job, 'gazebosim/gz-math', '${sha1}', 'gz-math')
+sccache_job.with {
+  label Globals.nontest_label('docker && !gpu-nvidia')
+  parameters {
+    stringParam('sha1', 'gz-math8', 'Branch of gz-math to build')
+  }
+  configure { project ->
+    (project / 'publishers').children().removeAll {
+      it.name() in ['hudson.plugins.emailext.ExtendedEmailPublisher',
+                    'com.chikli.hudson.plugin.naginator.NaginatorPublisher']
+    }
+    def params = project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions'
+    def rtools = params.children().find { (it / 'name').text() == 'RTOOLS_BRANCH' }
+    (rtools / 'defaultValue').setValue('jrivero/sccache_prod_test')
+  }
+  steps {
+    shell("""\
+          #!/bin/bash -xe
+
+          export SCCACHE_MODE=rw
+          export BUILDING_SOFTWARE_DIRECTORY=gz-math
+          export DISTRO=noble
+          export ARCH=amd64
+          /bin/bash -xe ./scripts/jenkins-scripts/docker/gz_math-compilation.bash
+          """.stripIndent())
+  }
+}
