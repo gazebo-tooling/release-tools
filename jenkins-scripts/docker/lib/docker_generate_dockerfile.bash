@@ -418,13 +418,6 @@ DELIM_DISPLAY
   fi
 fi
 
-if ${USE_DOCKER_IN_DOCKER}; then
-cat >> Dockerfile << DELIM_WORKAROUND_DOCKER_IN_DOCKER_HOOK
-# Avoid ERROR: invoke-rc.d: policy-rc.d denied execution of start.
-RUN sed -i "s/^exit 101$/exit 0/" /usr/sbin/policy-rc.d
-DELIM_WORKAROUND_DOCKER_IN_DOCKER_HOOK
-fi
-
 if [ `expr length "${DOCKER_POSTINSTALL_HOOK}"` -gt 1 ]; then
 cat >> Dockerfile << DELIM_WORKAROUND_POST_HOOK
 RUN ${DOCKER_POSTINSTALL_HOOK}
@@ -443,28 +436,8 @@ ENV LANGUAGE en_GB
 ENV QT_X11_NO_MITSHM 1
 DELIM_WORKAROUND_91
 
-if $ENABLE_CCACHE; then
-cat >> Dockerfile << DELIM_CCACHE
-ENV PATH /usr/lib/ccache:\$PATH
-ENV CCACHE_DIR ${CCACHE_DIR}
-ENV CCACHE_MAXSIZE ${CCACHE_MAXSIZE}
-DELIM_CCACHE
-
-# Add the statistics about ccache at the beggining of the build
-# first 3 lines: bash, set and space
-sed -i '4iecho "# BEGIN SECTION: starting ccache statistics"' build.sh
-sed -i "5iccache -M ${CCACHE_MAXSIZE}" build.sh
-sed -i '6iccache -s' build.sh
-sed -i '7iecho # "END SECTION"' build.sh
-sed -i '8iecho ""' build.sh
-
-# Add the statistics about ccache at the end
-cat >> build.sh << BUILDSH_CCACHE
-echo '# BEGIN SECTION: starting ccache statistics'
-ccache -s
-echo '# END SECTION'
-BUILDSH_CCACHE
-fi
+# The compiler cache comes from the agent at docker run, nothing to install
+sccache_add_statistics_to_buildsh
 
 # In upstart jobs (Xenial) the USER variable is not set for the jenkins
 # session. Fallback to get the user from processes table
@@ -480,9 +453,6 @@ RUN adduser --uid \$USERID --gid \$GID --gecos "Developer" --disabled-password \
 RUN adduser \$USER sudo
 RUN echo '%sudo ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
 RUN chown -R \$USER:\$USER /home/\$USER
-# Needed if USE_DOCKER_IN_DOCKER is active. Harmless to be here
-RUN groupadd docker
-RUN gpasswd -a \$USER docker
 
 # permit access to USER variable inside docker
 ENV USER \$USER
