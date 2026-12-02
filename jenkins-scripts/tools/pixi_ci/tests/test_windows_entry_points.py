@@ -103,7 +103,9 @@ def test_removing_the_project_fails_if_it_survives():
     # rmdir /s /q leaves the files it can not delete and sets no errorlevel
     lines = (LIB / "windows_library.bat").read_bytes().decode().split("\r\n")
     label = lines.index(":pixi_remove_project")
-    body = lines[label:lines.index("goto :EOF", label)]
+    # a failed check_pr_skip.py before it leaves errorlevel 1: return 0 itself
+    body = lines[label:lines.index("exit /b 0", label) + 1]
+    assert "goto :EOF" not in body
     remove = body.index('if exist "%PIXI_PROJECT_PATH%" rmdir /s /q "%PIXI_PROJECT_PATH%"')
     check = body.index('if exist "%PIXI_PROJECT_PATH%" (')
     assert remove < check

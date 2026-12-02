@@ -101,7 +101,8 @@ if exist "%PIXI_PROJECT_PATH%" (
   echo ERROR: can not remove "%PIXI_PROJECT_PATH%"
   exit %EXTRA_EXIT_PARAM% 1
 )
-goto :EOF
+:: rmdir leaves the errorlevel of the caller: return success explicitly
+exit /b 0
 
 :: ##################################
 :: 
