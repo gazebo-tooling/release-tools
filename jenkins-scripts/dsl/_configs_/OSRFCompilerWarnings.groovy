@@ -4,12 +4,12 @@ import javaposse.jobdsl.dsl.Job
 
 /*
   Implements:
-    - Clang compiler warnings, and CMake warnings when enabled, in the
-      warnings-ng IssuesRecorder: any warning makes the build UNSTABLE
+    - compiler warnings of the given warnings-ng tool (Clang, MsBuild), and
+      CMake warnings when enabled: any warning makes the build UNSTABLE
 */
-class OSRFClangWarnings
+class OSRFCompilerWarnings
 {
-  static void create(Job job, boolean enable_cmake_warnings = false)
+  static void create(Job job, String tool, boolean enable_cmake_warnings)
   {
     job.with
     {
@@ -18,7 +18,7 @@ class OSRFClangWarnings
         configure { project ->
           project / publishers / 'io.jenkins.plugins.analysis.core.steps.IssuesRecorder' {
             analysisTools {
-              'io.jenkins.plugins.analysis.warnings.Clang' {
+              "io.jenkins.plugins.analysis.warnings.${tool}" {
                 id()
                 name()
                 pattern()

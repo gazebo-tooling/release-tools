@@ -5,9 +5,7 @@ import javaposse.jobdsl.dsl.Job
 /*
   -> OSRFOsXBase
   -> GenericCompilation
-
-  Implements:
-    - compiler warnings (OSRFClangWarnings)
+  -> OSRFCompilerWarnings (Clang)
 */
 class OSRFBrewCompilation extends OSRFOsXBase
 {
@@ -18,6 +16,6 @@ class OSRFBrewCompilation extends OSRFOsXBase
     /* Properties from generic compilations */
     GenericCompilation.create(job, enable_testing)
 
-    OSRFClangWarnings.create(job, enable_cmake_warnings)
+    OSRFCompilerWarnings.create(job, 'Clang', enable_cmake_warnings)
   } // end of method createJob
 } // end of class
