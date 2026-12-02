@@ -9,11 +9,12 @@ import _configs_.Globals
   -> OSRFCompilerWarnings (Clang)
 
   Implements:
-    - run on the macOS arm64 agents, building with pixi (no brew setup)
+    - run on the macOS arm64 agents, without the brew parameters
+    - BUILD_TYPE parameter, RelWithDebInfo as in the brew builds
 */
 class OSRFOsXCondaCompilation extends OSRFUNIXBase
 {
-  static void create(Job job, enable_testing = true, enable_cmake_warnings = false)
+  static void create(Job job, boolean enable_testing, boolean enable_cmake_warnings)
   {
     OSRFUNIXBase.create(job)
 

@@ -13,10 +13,10 @@ class OSRFOsXCondaCompilationAnyGitHub
 {
   static void create(Job job,
                      String github_repo,
-                     boolean enable_testing  = true,
-                     ArrayList supported_branches = [],
-                     boolean enable_github_pr_integration = true,
-                     boolean enable_cmake_warnings  = false)
+                     boolean enable_testing,
+                     ArrayList supported_branches,
+                     boolean enable_github_pr_integration,
+                     boolean enable_cmake_warnings)
   {
     OSRFOsXCondaCompilation.create(job, enable_testing, enable_cmake_warnings)
 

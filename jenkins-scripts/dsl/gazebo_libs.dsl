@@ -249,8 +249,9 @@ void generate_win_ci_job(gz_win_ci_job, lib_name, branch, ci_config)
 void add_osx_conda_build_step(gz_osx_ci_job, lib_name, ws_checkout_dir, ci_config, pre_setup_script = "")
 {
   def conda_env = ci_config.system.version
-  // pre_setup_script is not indented: stripIndent() would leave the
-  // indentation of the lines below, the shebang included, if it ran on it
+  // The shebang and pre_setup_script stay out of the stripIndent() template:
+  // pre_setup_script has lines at column 0, so stripIndent() would remove
+  // nothing and Jenkins would ignore an indented #! (it runs sh -xe)
   def build_cmd = """\
       export VCS_DIRECTORY=${ws_checkout_dir}
       export CONDA_ENV_NAME=\${CONDA_ENV_NAME:-${conda_env}}
@@ -265,7 +266,7 @@ void add_osx_conda_build_step(gz_osx_ci_job, lib_name, ws_checkout_dir, ci_confi
     }
 
     steps {
-      shell("#!/bin/bash -xe\n\n" + (pre_setup_script ? "${pre_setup_script}\n" : "") + build_cmd)
+      shell("#!/bin/bash -xe\n\n" + pre_setup_script + build_cmd)
     }
   }
 }
@@ -567,7 +568,6 @@ branch_index.each { lib_name, distro_configs ->
         } // end of ci_any_job
       } else if (ci_config.system.so == 'darwin' && ci_config.system.distribution == 'conda') {
         distro_sort_name = get_conda_distro_sortname(ci_config)
-        Globals.gazebodistro_branch = false
         def gz_osx_ci_any_job_name = "${gz_job_name_prefix}-pr-${distro_sort_name}mac"
         def gz_osx_ci_any_job = job(gz_osx_ci_any_job_name)
         Globals.gazebodistro_branch = true
