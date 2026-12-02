@@ -254,7 +254,6 @@ void add_osx_conda_build_step(gz_osx_ci_job, lib_name, ws_checkout_dir, ci_confi
   def build_cmd = """\
       export VCS_DIRECTORY=${ws_checkout_dir}
       export CONDA_ENV_NAME=\${CONDA_ENV_NAME:-${conda_env}}
-      [[ -d ./scripts/conda/envs/\${CONDA_ENV_NAME} ]] || { echo "Conda environment \${CONDA_ENV_NAME} not found"; exit 1; }
       /bin/bash -xe ./scripts/jenkins-scripts/lib/colcon-default-devel-macos.bash ${lib_name}
       """.stripIndent()
   gz_osx_ci_job.with
