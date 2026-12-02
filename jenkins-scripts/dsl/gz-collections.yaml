@@ -712,23 +712,32 @@ ci_configs:
       all:
         - gz-jetty
         - gz-rotary
+    # The list of win_conda_noble, not the one of brew: the dependencies
+    # build from source in the same console log, CMake warnings included
     cmake_warnings_disabled:
+      - gz-cmake
       - gz-common
+      - gz-fuel-tools
       - gz-sim
+      - gz-gui
       - gz-launch
       - gz-math
+      - gz-msgs
       - gz-physics
       - gz-rendering
       - gz-sensors
+      - gz-tools
       - gz-transport
+      - gz-utils
       - sdformat
     # Daily jobs only: pull requests run for gz-math on
     # osx_conda_noble_canary until this config enables pr
     ci_categories_enabled:
       - stable_branches
   # The canary of the macOS pull request jobs: gz-math only, every other
-  # library of Jetty and Rotary is excluded. Remove it, and its entries in
-  # the collections, when osx_conda_noble enables pr.
+  # library of Jetty and Rotary is excluded, so a library added to them must
+  # be added to exclude.all too. Remove the canary, and its entries in the
+  # collections, when osx_conda_noble enables pr.
   - name: osx_conda_noble_canary
     system:
       so: darwin
@@ -756,15 +765,7 @@ ci_configs:
         - gz-utils
         - sdformat
     cmake_warnings_disabled:
-      - gz-common
-      - gz-sim
-      - gz-launch
       - gz-math
-      - gz-physics
-      - gz-rendering
-      - gz-sensors
-      - gz-transport
-      - sdformat
     ci_categories_enabled:
       - pr
   - name: win_conda_L
