@@ -74,7 +74,7 @@ String check_ignored_files_bat_cmd(lib_name, pattern_files = [])
   def pattern_files_str = pattern_files ? pattern_files.join(" ") : ""
   return """\
     call "./scripts/jenkins-scripts/lib/python_wrapper.bat" ./scripts/jenkins-scripts/tools/check_pr_skip.py ${lib_name} ${pattern_files_str}
-    if not errorlevel 1 exit /b 0
+    if %errorlevel% equ 0 exit /b 0
   """.stripIndent()
 }
 
