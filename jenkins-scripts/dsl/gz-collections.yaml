@@ -99,12 +99,10 @@ collections:
     ci:
       configs:
         - jammy
-        - brew_arm64
         - win_conda_L
     packaging:
       configs:
         - jammy
-        - brew_arm64
       linux:
         ignore_major_version:
           - gz-fortress
@@ -182,13 +180,11 @@ collections:
       configs:
         - jammy_no_pr
         - noble
-        - brew_arm64
         - win_conda_LO23
     packaging:
       configs:
         - jammy
         - noble
-        - brew_arm64
       linux:
         ignore_major_version:
           - gz-harmonic
