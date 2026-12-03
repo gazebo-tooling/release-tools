@@ -508,8 +508,7 @@ branch_index.each { lib_name, distro_configs ->
                   ${check_ignored_files_sh_cmd(lib_name, ['./scripts/jenkins-scripts/tools/gz_ci.ignored', './scripts/jenkins-scripts/tools/gz_ci_used_by_colcon'])}
 
                   # Pull requests only read the shared compiler cache.
-                  # Disabled for now: only the branch CI jobs use the cache.
-                  # export SCCACHE_MODE=ro
+                  export SCCACHE_MODE=ro
                   export BUILDING_SOFTWARE_DIRECTORY=${lib_name}
                   export ARCH=${arch}
                   /bin/bash -xe ./scripts/jenkins-scripts/docker/${script_name_prefix}-compilation.bash
