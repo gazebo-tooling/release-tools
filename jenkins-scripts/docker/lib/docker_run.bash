@@ -13,7 +13,6 @@ sudo rm -fr ${WORKSPACE}/build
 mkdir -p ${WORKSPACE}/build
 
 [[ -z ${DOCKER_DO_NOT_CACHE} ]] && DOCKER_DO_NOT_CACHE=false
-[[ -z ${USE_DOCKER_IN_DOCKER} ]] && export USE_DOCKER_IN_DOCKER=false
 
 # Remove intermediate containers even if the build is not successful
 if $DOCKER_DO_NOT_CACHE; then
@@ -23,15 +22,19 @@ fi
 USERID=$(id -u)
 USER=$(whoami)
 
-# platform support starts on versions greater than 17.07
-PLAFTORM_PARAM=
-if [[ ${LINUX_DISTRO} == 'ubuntu' && \
-      ${DISTRO} != 'focal' && \
-      ${ARCH} == 'armhf' ]]; then
-  PLAFTORM_PARAM="--platform=linux/armhf"
+# Every build runs on an agent of its own architecture, so the base image
+# resolves to the right platform on its own and docker needs no --platform.
+# Guard the assumption: without --platform a mismatch here would not fail, it
+# would silently produce packages built for the architecture of the agent.
+# i386 is the exception, it runs natively on amd64 from an i386 base image.
+HOST_ARCH=$(dpkg --print-architecture)
+if [[ ${ARCH} != 'i386' && ${ARCH} != ${HOST_ARCH} ]]; then
+  echo "ARCH is '${ARCH}' but this agent is '${HOST_ARCH}'."
+  echo "Re-run the job using JENKINS_NODE_TAG=linux-${ARCH}."
+  exit 1
 fi
 
-sudo docker build ${PLAFTORM_PARAM} ${_DOCKER_BUILD_EXTRA_ARGS} \
+sudo docker build ${_DOCKER_BUILD_EXTRA_ARGS} \
                   --build-arg GID=$(id -g $USER) \
                   --build-arg USERID=$USERID \
                   --build-arg USER=$USER \
@@ -43,19 +46,18 @@ echo '# BEGIN SECTION: see build.sh script'
 cat build.sh
 echo '# END SECTION'
 
-if $USE_DOCKER_IN_DOCKER; then
- EXTRA_PARAMS_STR="--privileged \
-                    -v /var/run/docker.sock:/var/run/docker.sock"
-fi
-
+# Build containers run without --privileged and without the docker socket.
+# GPU jobs get the card through the options below: the nvidia runtime (or
+# the legacy nvidia-docker wrapper) for NVIDIA cards, and --device /dev/dri
+# plus the groups that own its nodes for the rest.
 if $USE_GPU_DOCKER; then
-  EXTRA_PARAMS_STR="--privileged \
-                    -e DISPLAY=unix$DISPLAY \
+  EXTRA_PARAMS_STR="-e DISPLAY=$DISPLAY \
                     -v /sys:/sys:ro         \
-                    -v /var/run/docker.sock:/var/run/docker.sock \
                     -v /tmp/.X11-unix:/tmp/.X11-unix:rw"
 
   if [[ $GRAPHIC_CARD_NAME == "Nvidia" ]]; then
+    # The nvidia runtime injects /dev/nvidia* and, since the image requests
+    # the graphics capability, the /dev/dri nodes of the card.
     case ${NVIDIA_DOCKER_DRIVER} in
       'nvidia-container-toolkit' | 'nvidia-docker2')
         export EXTRA_PARAMS_STR="${EXTRA_PARAMS_STR} --runtime=nvidia"
@@ -68,13 +70,25 @@ if $USE_GPU_DOCKER; then
         echo "Probably a problem in the provisioning of the agent"
         exit 1
     esac
+  else
+    # Other cards need /dev/dri passed in, plus the groups that own its nodes
+    # since the container user is not a member of the host video/render
+    # groups. Without a render node the build would silently fall back to
+    # software rendering.
+    if ! compgen -G '/dev/dri/renderD*' > /dev/null; then
+      echo "GPU support needed (${GRAPHIC_CARD_NAME}) but there is no /dev/dri/renderD* node"
+      exit 1
+    fi
+    EXTRA_PARAMS_STR="${EXTRA_PARAMS_STR} --device /dev/dri"
+    # Not in a pipeline, so that set -e stops the script if find fails
+    dri_gids=$(find /dev/dri -maxdepth 1 -type c ! -gid 0 -printf '%G\n')
+    for dri_gid in $(sort -u <<< "${dri_gids}"); do
+      EXTRA_PARAMS_STR="${EXTRA_PARAMS_STR} --group-add ${dri_gid}"
+    done
   fi
 fi
 
-if $ENABLE_CCACHE; then
-  EXTRA_PARAMS_STR="$EXTRA_PARAMS_STR \
-                    -v ${CCACHE_DIR}:${CCACHE_DIR}:rw"
-fi
+sccache_setup_docker_run
 
 DEVICE_SND=""
 if [[ -d /dev/snd ]]; then
@@ -82,7 +96,7 @@ if [[ -d /dev/snd ]]; then
 fi
 
 # DOCKER_FIX is for workaround https://github.com/docker/docker/issues/14203
-sudo ${docker_cmd} run ${PLAFTORM_PARAM} $EXTRA_PARAMS_STR  \
+sudo ${docker_cmd} run $EXTRA_PARAMS_STR  \
             -e DOCKER_FIX=''  \
             -e WORKSPACE=${WORKSPACE} \
             -e TERM=xterm-256color \
@@ -95,6 +109,12 @@ sudo ${docker_cmd} run ${PLAFTORM_PARAM} $EXTRA_PARAMS_STR  \
             --rm \
             ${DOCKER_TAG} \
             /bin/bash build.sh
+
+# The overlay of the compiler cache goes with the build. After a failed build,
+# the next job that uses the cache removes it.
+if [[ -n ${SCCACHE_MODE} ]]; then
+  sccache_remove_overlays
+fi
 
 # Export results out of build directory, to WORKSPACE
 for d in $(find ${WORKSPACE}/build -maxdepth 1 -name '*_results' -type d); do

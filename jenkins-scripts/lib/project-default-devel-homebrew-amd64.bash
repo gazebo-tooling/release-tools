@@ -54,24 +54,46 @@ echo '# END SECTION'
 
 echo '# BEGIN SECTION: setup the osrf/simulation tap'
 brew tap osrf/simulation
+brew trust osrf/simulation
 echo '# END SECTION'
 
+# check if github pull request source branch starts with ci_matching_branch/
 if [[ -n "${ghprbSourceBranch}" ]] && \
    python3 ${SCRIPT_DIR}/tools/detect_ci_matching_branch.py "${ghprbSourceBranch}"
 then
-  echo "# BEGIN SECTION: trying to checkout branch ${ghprbSourceBranch} from osrf/simulation"
+  export CI_MATCHING_BRANCH=${ghprbSourceBranch}
+# otherwise check if release-tools branch starts with ci_matching_branch/
+elif [[ -n "${RTOOLS_BRANCH}" ]] && \
+   python3 ${SCRIPT_DIR}/tools/detect_ci_matching_branch.py "${RTOOLS_BRANCH}"
+then
+  export CI_MATCHING_BRANCH=${RTOOLS_BRANCH}
+fi
+
+if [[ -n "${CI_MATCHING_BRANCH}" ]]
+then
+  echo "# BEGIN SECTION: trying to checkout branch ${CI_MATCHING_BRANCH} from osrf/simulation"
   pushd $(brew --repo osrf/simulation)
-  git fetch origin ${ghprbSourceBranch} || true
-  git checkout ${ghprbSourceBranch} || true
+  git fetch origin ${CI_MATCHING_BRANCH} || true
+  git checkout ${CI_MATCHING_BRANCH} || true
   popd
   echo '# END SECTION'
 fi
 
+echo "# BEGIN SECTION: check if ${PROJECT_FORMULA} is HEAD formula"
+# Install with --HEAD if formula lacks a stable URL
+HEAD_FLAG=""
+if brew ruby -e "exit '${PROJECT_FORMULA}'.f.stable.nil?"; then
+  HEAD_FLAG="--HEAD"
+fi
+echo '# END SECTION'
+
 echo "# BEGIN SECTION: install ${PROJECT_FORMULA} dependencies"
 # Process the package dependencies
-brew install ${PROJECT_FORMULA} ${PROJECT_ARGS} --only-dependencies
+brew install ${PROJECT_FORMULA} ${PROJECT_ARGS} --only-dependencies ${HEAD_FLAG}
 # the following is needed to install :build dependencies of a formula
-brew install $(brew deps --1 --include-build ${PROJECT_FORMULA})
+# filter out the rotary dependencies since they require --HEAD
+NON_ROTARY_BUILD_DEPS=$(brew deps --1 --include-build ${PROJECT_FORMULA} | grep -v gz-rotary-)
+brew install ${NON_ROTARY_BUILD_DEPS}
 
 # pytest is needed to run python tests with junit xml output
 PIP_PACKAGES_NEEDED="${PIP_PACKAGES_NEEDED} pytest"
@@ -82,6 +104,11 @@ PIP_PACKAGES_NEEDED="${PIP_PACKAGES_NEEDED} protobuf"
 if [[ "${RERUN_FAILED_TESTS}" -gt 0 ]]; then
   # Install lxml for flaky_junit_merge.py
   PIP_PACKAGES_NEEDED="${PIP_PACKAGES_NEEDED} lxml"
+fi
+
+# append to pip packages needed if this homebrew formula defines the ci_pip_packages method
+if brew ruby -e "exit '${PROJECT_FORMULA}'.f.respond_to?(:ci_pip_packages)"; then
+  PIP_PACKAGES_NEEDED="${PIP_PACKAGES_NEEDED} "$(brew ruby -e "puts '${PROJECT_FORMULA}'.f.ci_pip_packages")
 fi
 
 if [[ -n "${PIP_PACKAGES_NEEDED}" ]]; then
@@ -147,6 +174,14 @@ export DISPLAY=$(ps ax \
 )
 
 CMAKE_ARGS=""
+# Disable docs for formulas using ignition-cmake2
+if brew ruby -e "exit ! '${PROJECT_FORMULA}'.f.recursive_dependencies.map(&:name).keep_if { |d| d == 'osrf/simulation/ignition-cmake2' }.empty?"; then
+  CMAKE_ARGS="${CMAKE_ARGS} -DBUILD_DOCS=OFF"
+fi
+# set CMAKE_PREFIX_PATH if we are using protobuf@33
+if brew ruby -e "exit ! '${PROJECT_FORMULA}'.f.recursive_dependencies.map(&:name).keep_if { |d| d == 'protobuf@33' }.empty?"; then
+  export CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:${HOMEBREW_PREFIX}/opt/protobuf@33
+fi
 # set CMAKE_PREFIX_PATH if we are using qt@5
 if brew ruby -e "exit ! '${PROJECT_FORMULA}'.f.recursive_dependencies.map(&:name).keep_if { |d| d == 'qt@5' }.empty?"; then
   export CMAKE_PREFIX_PATH=${CMAKE_PREFIX_PATH}:${HOMEBREW_PREFIX}/opt/qt@5
@@ -181,6 +216,10 @@ fi
 if brew ruby -e "exit '${PROJECT_FORMULA}'.f.respond_to?(:python_cmake_arg)"; then
   CMAKE_ARGS="${CMAKE_ARGS} -DPython3_EXECUTABLE=$(which python3)"
 fi
+# append to cmake args if this homebrew formula defines the ci_cmake_args method
+if brew ruby -e "exit '${PROJECT_FORMULA}'.f.respond_to?(:ci_cmake_args)"; then
+  CMAKE_ARGS="${CMAKE_ARGS} "$(brew ruby -e "puts '${PROJECT_FORMULA}'.f.ci_cmake_args")
+fi
 
 # if we are using dart@6.10.0 (custom OR port), need to add dartsim library path since it is keg-only
 if brew ruby -e "exit ! '${PROJECT_FORMULA}'.f.recursive_dependencies.map(&:name).keep_if { |d| d == 'osrf/simulation/dartsim@6.10.0' }.empty?"; then
@@ -189,9 +228,11 @@ if brew ruby -e "exit ! '${PROJECT_FORMULA}'.f.recursive_dependencies.map(&:name
   export PKG_CONFIG_PATH=${PKG_CONFIG_PATH}:${HOMEBREW_PREFIX}/opt/dartsim@6.10.0/lib/pkgconfig
 fi
 
+# install to the Cellar using the canonical formula name, since PROJECT_FORMULA may be an alias
+CANONICAL_PROJECT_FORMULA=$(brew ruby -e "puts '${PROJECT_FORMULA}'.f.name")
 cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo \
-      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
-      -DCMAKE_INSTALL_PREFIX=${HOMEBREW_PREFIX}/Cellar/${PROJECT_FORMULA}/HEAD \
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.10 \
+      -DCMAKE_INSTALL_PREFIX=${HOMEBREW_PREFIX}/Cellar/${CANONICAL_PROJECT_FORMULA}/HEAD \
      ${CMAKE_ARGS} \
      ${WORKSPACE}/${PROJECT_PATH}
 echo '# END SECTION'
@@ -203,10 +244,7 @@ echo '# END SECTION'
 
 echo "#BEGIN SECTION: brew doctor analysis"
 brew missing || brew install $(brew missing | awk '{print $2}') && brew missing
-# if szip is installed, skip brew doctor
-# remove this line when hdf5 stops depending on the deprecated szip formula
-# https://github.com/Homebrew/homebrew-core/issues/96930
-brew list | grep '^szip$' || brew doctor || echo MARK_AS_UNSTABLE
+brew doctor || echo MARK_AS_UNSTABLE
 echo '# END SECTION'
 
 # CHECK PRE_TESTS_EXECUTION_HOOK AND RUN

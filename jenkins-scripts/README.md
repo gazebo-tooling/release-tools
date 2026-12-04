@@ -2,6 +2,13 @@
 
 The release-tools repository uses the [DSL Jenkins plugin](https://plugins.jenkins.io/job-dsl/) to allow us to programmatically generate the job configuration (configuration as code).  You can find the different job configs under the [`dsl`](./dsl/) folder.
 
+## Workflow Documentation
+
+For detailed explanations of how the CI/CD workflows operate, see:
+
+- [Pull Request Build Workflow](../docs/pr_job_workflow.md) - End-to-end explanation of the PR CI process from trigger to build
+- [Stable Branch CI Workflow](../docs/stable_branch_workflow.md) - Explanation of stable branch CI jobs and their triggers
+
 ## Conda local builder for Windows
 
 ### Prerequisites
@@ -13,6 +20,10 @@ Same [ROS 2 instructons](https://docs.ros.org/en/jazzy/Installation/Windows-Inst
 ### Usage of `local_build.py`
 
 The `local_build.py` script is used to reproduce Jenkins builds for Windows, specifically supporting Pixi builds.
+
+The `gz_*.bat` scripts run the [pixi_ci driver](tools/pixi_ci/README.md). The job
+variables it documents can be set in the command prompt before calling
+`local_build.py`, for example `set CONDA_ENV_NAME=legacy` to force a conda environment.
 
 ### Running the script
 
@@ -42,7 +53,7 @@ git clone -b my-testing-branch C:\Users\foo\code\gz-math
 python3 local_build.py gz_math-default-devel-windows-amd64.bat C:\Users\foo\code\gz-math
 ```
 
-This command will run `gz_math-default-devel-windows-amd64.bat ` using the sources from `C:\User\foo\code\gz-math`. It will handle the installation of all the system dependencies
+This command will run [`gz_math-default-devel-windows-amd64.bat`](gz_math-default-devel-windows-amd64.bat) using the sources from `C:\User\foo\code\gz-math`. It will handle the installation of all the system dependencies
 using Pixi (it can take up to 10 minutes) and build all the Gazebo dependencies from source
 using colcon. In a second build it builds gz-math with tests using colcon.
 

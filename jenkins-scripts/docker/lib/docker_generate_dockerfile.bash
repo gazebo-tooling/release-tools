@@ -29,8 +29,6 @@ fi
 
 PACKAGES_URL="${PACKAGES_URL:-packages.osrfoundation.org}"
 
-[[ -z ${INSTALL_C17_COMPILER} ]] && INSTALL_C17_COMPILER=false
-
 # Bionic|Focal builds were affected by a "gpg: keyserver receive failed" in apt-key execution
 # that poisoned a lot of docker cache in different builds and nodes. Force invalidation
 # during a couple of month to rotate images
@@ -44,6 +42,7 @@ export APT_PARAMS=
 
 GZDEV_DIR=/root/gzdev
 GZDEV_BRANCH=${GZDEV_BRANCH:-master}
+GZDEV_TRY_BRANCH=${GZDEV_TRY_BRANCH:-}
 if python3 ${SCRIPT_DIR}/../tools/detect_ci_matching_branch.py "${ghprbSourceBranch}"; then
   GZDEV_TRY_BRANCH=$ghprbSourceBranch
 fi
@@ -60,8 +59,8 @@ ADD https://api.github.com/repos/gazebo-tooling/gzdev/git/refs/heads/$GZDEV_BRAN
 RUN rm -fr ${GZDEV_DIR} \
     && git clone https://github.com/gazebo-tooling/gzdev -b ${GZDEV_BRANCH} ${GZDEV_DIR}
 DELIM_OSRF_REPO_GIT_1
-GZDEV_TRY_BRANCH_URL="https://api.github.com/repos/gazebo-tooling/gzdev/git/refs/heads/$GZDEV_TRY_BRANCH"
-if [ -n $GZDEV_TRY_BRANCH ] && curl --output /dev/null --silent --head --fail $GZDEV_TRY_BRANCH_URL; then
+GZDEV_TRY_BRANCH_URL="https://api.github.com/repos/gazebo-tooling/gzdev/git/refs/heads/${GZDEV_TRY_BRANCH}"
+if [ -n "${GZDEV_TRY_BRANCH}" ] && curl --output /dev/null --silent --head --fail "${GZDEV_TRY_BRANCH_URL}"; then
 cat >> Dockerfile << DELIM_OSRF_REPO_GIT_2
 ADD $GZDEV_TRY_BRANCH_URL version.json
 RUN git -C ${GZDEV_DIR} fetch origin $GZDEV_TRY_BRANCH || true;
@@ -120,15 +119,8 @@ case ${ARCH} in
        FROM_VALUE=${ARCH}/${LINUX_DISTRO}:${DISTRO}
      fi
      ;;
-   'armhf')
-     if [[ ${DISTRO} == 'focal' ]]; then
-      FROM_VALUE=osrf/${LINUX_DISTRO}_${ARCH}:${DISTRO}
-     else
-      FROM_VALUE=${LINUX_DISTRO}:${DISTRO}
-     fi
-     ;;
   'arm64')
-     FROM_VALUE=osrf/${LINUX_DISTRO}_${ARCH}:${DISTRO}
+     FROM_VALUE=${LINUX_DISTRO}:${DISTRO}
      ;;
   *)
      echo "Arch unknown"
@@ -158,6 +150,17 @@ cat > Dockerfile << DELIM_DOCKER
 # Docker file to run build.sh
 
 FROM ${FROM_VALUE}
+# Keep the build cache chain separate per architecture. This must stay as the
+# first instruction after FROM.
+#
+# Under the containerd image store, a multi-arch FROM resolves to the manifest
+# index digest, which is identical for every platform, and the legacy builder
+# does not include --platform in its cache key. Two builds for different
+# architectures on the same agent would then share every layer: the second
+# one silently builds on the first one's foreign-arch layers until the first
+# freshly executed COPY/ADD aborts with "does not provide the specified
+# platform". See issue #1529.
+LABEL osrf.build.arch="${ARCH}"
 LABEL maintainer="Jose Luis Rivero <jrivero@osrfoundation.org>"
 
 # setup environment
@@ -193,7 +196,7 @@ if [[ ${LINUX_DISTRO} == 'ubuntu' ]]; then
 cat >> Dockerfile << DELIM_PHASED
 RUN echo 'APT::Get::Never-Include-Phased-Updates "true";' > /etc/apt/apt.conf.d/90-phased-updates
 DELIM_PHASED
-  if [[ ${ARCH} != 'armhf' && ${ARCH} != 'arm64' ]]; then
+  if [[ ${ARCH} != 'arm64' ]]; then
 cat >> Dockerfile << DELIM_DOCKER_ARCH
   RUN echo "deb ${SOURCE_LIST_URL} ${DISTRO}-security main restricted universe multiverse" && \\
                                                      >> /etc/apt/sources.list
@@ -415,13 +418,6 @@ DELIM_DISPLAY
   fi
 fi
 
-if ${USE_DOCKER_IN_DOCKER}; then
-cat >> Dockerfile << DELIM_WORKAROUND_DOCKER_IN_DOCKER_HOOK
-# Avoid ERROR: invoke-rc.d: policy-rc.d denied execution of start.
-RUN sed -i "s/^exit 101$/exit 0/" /usr/sbin/policy-rc.d
-DELIM_WORKAROUND_DOCKER_IN_DOCKER_HOOK
-fi
-
 if [ `expr length "${DOCKER_POSTINSTALL_HOOK}"` -gt 1 ]; then
 cat >> Dockerfile << DELIM_WORKAROUND_POST_HOOK
 RUN ${DOCKER_POSTINSTALL_HOOK}
@@ -440,28 +436,8 @@ ENV LANGUAGE en_GB
 ENV QT_X11_NO_MITSHM 1
 DELIM_WORKAROUND_91
 
-if $ENABLE_CCACHE; then
-cat >> Dockerfile << DELIM_CCACHE
-ENV PATH /usr/lib/ccache:\$PATH
-ENV CCACHE_DIR ${CCACHE_DIR}
-ENV CCACHE_MAXSIZE ${CCACHE_MAXSIZE}
-DELIM_CCACHE
-
-# Add the statistics about ccache at the beggining of the build
-# first 3 lines: bash, set and space
-sed -i '4iecho "# BEGIN SECTION: starting ccache statistics"' build.sh
-sed -i "5iccache -M ${CCACHE_MAXSIZE}" build.sh
-sed -i '6iccache -s' build.sh
-sed -i '7iecho # "END SECTION"' build.sh
-sed -i '8iecho ""' build.sh
-
-# Add the statistics about ccache at the end
-cat >> build.sh << BUILDSH_CCACHE
-echo '# BEGIN SECTION: starting ccache statistics'
-ccache -s
-echo '# END SECTION'
-BUILDSH_CCACHE
-fi
+# The compiler cache comes from the agent at docker run, nothing to install
+sccache_add_statistics_to_buildsh
 
 # In upstart jobs (Xenial) the USER variable is not set for the jenkins
 # session. Fallback to get the user from processes table
@@ -477,10 +453,6 @@ RUN adduser --uid \$USERID --gid \$GID --gecos "Developer" --disabled-password \
 RUN adduser \$USER sudo
 RUN echo '%sudo ALL=(ALL) NOPASSWD:ALL' >> /etc/sudoers
 RUN chown -R \$USER:\$USER /home/\$USER
-# Needed if USE_DOCKER_IN_DOCKER is active. Harmless to be here
-RUN groupadd docker
-RUN gpasswd -a \$USER docker
-RUN newgrp docker
 
 # permit access to USER variable inside docker
 ENV USER \$USER

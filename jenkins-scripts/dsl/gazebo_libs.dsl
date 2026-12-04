@@ -31,17 +31,8 @@ String get_windows_distro_sortname(ci_config)
 
 void generate_label_by_requirements(job, lib_name, requirements, base_label)
 {
-
-  if (requirements.nvidia_gpu.contains(lib_name) &&
-      requirements.large_memory.contains(lib_name)) {
-     println ("ERROR: more than one label is not supported by requirements")
-     exit(1)
-  }
-
   label = requirements.nvidia_gpu.contains(lib_name) ? "gpu-reliable" : null
   if (! label)
-    label = requirements.large_memory.contains(lib_name) ? "large-memory" : null
-    if (! label)
       return
 
   job.with
@@ -66,6 +57,16 @@ void generate_label_by_requirements(job, lib_name, requirements, base_label)
 String cleanup_library_name(lib_name)
 {
   return lib_name.replaceAll('-','_').replaceAll('ign_','gz_').replaceAll('gazebo','sim')
+}
+
+String check_ignored_files_sh_cmd(lib_name, pattern_files = [])
+{
+  def pattern_files_str = pattern_files ? pattern_files.join(" ") : ""
+  return """\
+    if /bin/sh ./scripts/jenkins-scripts/tools/check_pr_skip.sh ${lib_name} ${pattern_files_str}; then
+      exit 0
+    fi
+  """.stripIndent()
 }
 
 boolean is_testing_enabled(lib_name, ci_config)
@@ -113,14 +114,18 @@ void generate_ciconfigs_by_lib(config, pkgconf_per_src_index)
 }
 
 void generate_ci_job(gz_ci_job, lib_name, branch, ci_config,
-                     extra_cmake = '', extra_test = '', extra_cmd = '')
+                     extra_cmake = '', extra_test = '', extra_cmd = '',
+                     sccache_mode = 'rw')
 {
+  // Builds of a branch of the upstream repository are the ones that write the
+  // shared compiler cache. See SCCACHE_MODE in docker/lib/sccache.bash.
+  def sccache_cmd = sccache_mode ? "export SCCACHE_MODE=${sccache_mode}" : null
   def script_name_prefix = cleanup_library_name(lib_name)
   def distro = ci_config.system.version
   def arch = ci_config.system.arch
   def pre_setup_script = ci_config.pre_setup_script_hook?.get(lib_name)?.join('\n')
   def ws_checkout_dir = lib_name
-  extra_cmd = [extra_cmd, pre_setup_script].findAll({ it != null }).join('\n')
+  extra_cmd = [sccache_cmd, extra_cmd, pre_setup_script].findAll({ it != null }).join('\n')
 
   OSRFLinuxCompilation.create(gz_ci_job, is_testing_enabled(lib_name, ci_config))
   OSRFGitHub.create(gz_ci_job,
@@ -147,12 +152,17 @@ void generate_ci_job(gz_ci_job, lib_name, branch, ci_config,
   }
 }
 
-void generate_asan_ci_job(gz_ci_job, lib_name, branch, ci_config)
+void generate_asan_ci_job(gz_ci_job, lib_name, branch, ci_config, extra_cmd = '')
 {
+  def asan_extra = [extra_cmd, 'export ASAN_OPTIONS=check_initialization_order=true:strict_init_order=true']
+                    .findAll { it }.join('\n')
+  // No compiler cache: weekly builds with flags of their own would only push
+  // the objects of the other builds out of it
   generate_ci_job(gz_ci_job, lib_name, branch, ci_config,
                   '-DGZ_SANITIZER=Address',
                   Globals.MAKETEST_SKIP_GZ,
-                  'export ASAN_OPTIONS=check_initialization_order=true:strict_init_order=true')
+                  asan_extra,
+                  null)
   gz_ci_job.with {
     // -asan- builds can produce really long logs. Reduce the number of builds in the server
     logRotator {
@@ -161,16 +171,23 @@ void generate_asan_ci_job(gz_ci_job, lib_name, branch, ci_config)
   }
 }
 
-void add_brew_shell_build_step(gz_brew_ci_job, lib_name, ws_checkout_dir)
+void add_brew_shell_build_step(gz_brew_ci_job, lib_name, ws_checkout_dir, pre_setup_script)
 {
   // ignition formulas does not match the lib name, expand the prefix
   lib_name = lib_name.replaceAll(/^ign-/, 'ignition-')
   gz_brew_ci_job.with
   {
+    wrappers {
+      timeout {
+        absolute(120)
+      }
+    }
+
     steps {
       shell("""\
             #!/bin/bash -xe
 
+            ${pre_setup_script}
             export PROJECT_PATH="${ws_checkout_dir}"
             /bin/bash -xe ./scripts/jenkins-scripts/lib/project-default-devel-homebrew-amd64.bash "${lib_name}"
             """.stripIndent())
@@ -189,12 +206,11 @@ void generate_brew_ci_job(gz_brew_ci_job, lib_name, branch, ci_config, arch)
                     "gazebosim/${lib_name}",
                     branch,
                     ws_checkout_dir)
-  add_brew_shell_build_step(gz_brew_ci_job, lib_name, ws_checkout_dir)
+  add_brew_shell_build_step(gz_brew_ci_job, lib_name, ws_checkout_dir, "")
 }
 
 void add_win_devel_bat_call(gz_win_ci_job, lib_name, ws_checkout_dir, ci_config)
 {
-  def script_name_prefix = cleanup_library_name(lib_name)
   def conda_env = ci_config.system.version
   gz_win_ci_job.with
   {
@@ -206,7 +222,7 @@ void add_win_devel_bat_call(gz_win_ci_job, lib_name, ws_checkout_dir, ci_config)
               echo "Conda environment %CONDA_ENV_NAME% not found"
               exit 1
             )
-            call "./scripts/jenkins-scripts/${script_name_prefix}-default-devel-windows-amd64.bat"
+            call "./scripts/jenkins-scripts/lib/colcon-default-devel-windows.bat" ${lib_name}
             """.stripIndent())
     }
   }
@@ -231,7 +247,7 @@ void generate_win_ci_job(gz_win_ci_job, lib_name, branch, ci_config)
 }
 
 
-String get_debbuilder_name(parsed_yaml_lib, parsed_yaml_packaging)
+String get_debbuilder_name(parsed_yaml_lib, parsed_yaml_packaging, collection_name)
 {
   major_version = parsed_yaml_lib.major_version
 
@@ -239,10 +255,16 @@ String get_debbuilder_name(parsed_yaml_lib, parsed_yaml_packaging)
   if (ignore_major_version && ignore_major_version.contains(parsed_yaml_lib.name))
     major_version = ""
 
+  if (collection_name == 'rotary' && parsed_yaml_lib.name != 'gz-rotary') {
+    base_name = parsed_yaml_lib.name.startsWith('gz-') ?
+      parsed_yaml_lib.name.substring(3) : parsed_yaml_lib.name
+    return "gz-rotary-${base_name}-debbuilder"
+  }
+
   return parsed_yaml_lib.name + major_version + "-debbuilder"
 }
 
-String generate_linux_install(src_name, lib_name, platform, arch)
+String generate_linux_install(src_name, lib_name, platform, arch, gzdev_project = '')
 {
   def script_name_prefix = cleanup_library_name(src_name)
   def job_name = "${script_name_prefix}-install-pkg-${platform}-${arch}"
@@ -255,6 +277,7 @@ String generate_linux_install(src_name, lib_name, platform, arch)
     }
 
     def dev_package = "lib${src_name}-dev"
+    def gzdev_project_name = gzdev_project ?: src_name
 
     steps {
      shell("""\
@@ -264,7 +287,7 @@ String generate_linux_install(src_name, lib_name, platform, arch)
            export DISTRO=${platform}
            export ARCH=${arch}
            export INSTALL_JOB_PKG=${dev_package}
-           export GZDEV_PROJECT_NAME="${src_name}"
+           export GZDEV_PROJECT_NAME="${gzdev_project_name}"
            /bin/bash -x ./scripts/jenkins-scripts/docker/generic-install-test-job.bash
            """.stripIndent())
     }
@@ -272,19 +295,28 @@ String generate_linux_install(src_name, lib_name, platform, arch)
   return job_name
 }
 
-String generate_brew_install(src_name, lib_name, arch)
+String generate_brew_install(src_name, lib_name, arch, gzdev_project = '')
 {
   // We use the label x86_64 for node labeling, but amd64 for job naming consistency
   // This is due to ohai chef plugin that labels the nodes as x86_64
   // See: https://github.com/osrf/osrf_jenkins_agent/blob/latest/recipes/macos.rb#L68
   def arch_label = arch == 'amd64' ? 'x86_64' : arch
-  def script_name_prefix = cleanup_library_name(src_name)
-  def job_name = "${script_name_prefix}-install_bottle-homebrew-${arch}"
+  def gz_designation = lib_name.replace('gz-','')
+  def formula_name = (gzdev_project == 'rotary' && gz_designation != 'rotary') ? "gz-rotary-${gz_designation}" : "${src_name}"
+  def script_name_prefix = cleanup_library_name(formula_name)
+  def install_type = (gzdev_project == 'rotary') ? 'install_formula' : 'install_bottle'
+  def job_name = "${script_name_prefix}-${install_type}-homebrew-${arch}"
   def install_default_job = job(job_name)
   OSRFBrewInstall.create(install_default_job, arch_label)
 
   install_default_job.with
   {
+    wrappers {
+      timeout {
+        absolute(120)
+      }
+    }
+
     triggers {
       cron('@daily')
     }
@@ -293,7 +325,7 @@ String generate_brew_install(src_name, lib_name, arch)
      shell("""\
            #!/bin/bash -xe
 
-           /bin/bash -x ./scripts/jenkins-scripts/lib/project-install-homebrew.bash ${src_name}
+           /bin/bash -x ./scripts/jenkins-scripts/lib/project-install-homebrew.bash ${formula_name}
            """.stripIndent())
     }
 
@@ -385,14 +417,15 @@ gz_collections_yaml.collections.each { collection ->
       }
 
       // Generate jobs for the library entry being parsed
+      def gzdev_project_cmd = (collection.name == 'rotary') ? 'export GZDEV_PROJECT_NAME=rotary' : ''
       if (categories_enabled.contains('stable_branches')) {
         if (ci_config.system.so == 'linux') {
           gz_ci_job = job("${gz_job_name_prefix}-ci-${branch_name}-${distro}-${arch}")
-          generate_ci_job(gz_ci_job, lib_name, branch_name, ci_config)
+          generate_ci_job(gz_ci_job, lib_name, branch_name, ci_config, '', '', gzdev_project_cmd)
           if (categories_enabled.contains('stable_branches_asan'))
           {
             def gz_ci_asan_job =  job("${gz_job_name_prefix}-ci_asan-${branch_name}-${distro}-${arch}")
-            generate_asan_ci_job(gz_ci_asan_job, lib_name, branch_name, ci_config)
+            generate_asan_ci_job(gz_ci_asan_job, lib_name, branch_name, ci_config, gzdev_project_cmd)
             gz_ci_asan_job.with
             {
               triggers {
@@ -472,7 +505,10 @@ branch_index.each { lib_name, distro_configs ->
 
                   ${GLOBAL_SHELL_CMD}
                   ${extra_cmd}
+                  ${check_ignored_files_sh_cmd(lib_name, ['./scripts/jenkins-scripts/tools/gz_ci.ignored', './scripts/jenkins-scripts/tools/gz_ci_used_by_colcon'])}
 
+                  # Pull requests only read the shared compiler cache.
+                  export SCCACHE_MODE=ro
                   export BUILDING_SOFTWARE_DIRECTORY=${lib_name}
                   export ARCH=${arch}
                   /bin/bash -xe ./scripts/jenkins-scripts/docker/${script_name_prefix}-compilation.bash
@@ -491,7 +527,7 @@ branch_index.each { lib_name, distro_configs ->
                                             branch_names,
                                             ENABLE_GITHUB_PR_INTEGRATION,
                                             are_cmake_warnings_enabled(lib_name, ci_config))
-        add_brew_shell_build_step(gz_brew_ci_any_job, lib_name, ws_checkout_dir)
+        add_brew_shell_build_step(gz_brew_ci_any_job, lib_name, ws_checkout_dir, "${check_ignored_files_sh_cmd(lib_name, ['./scripts/jenkins-scripts/tools/gz_ci.ignored', './scripts/jenkins-scripts/tools/gz_ci_used_by_colcon', './scripts/jenkins-scripts/tools/gz_ci_used_by_linux'])}")
       } else if (ci_config.system.so == 'windows') {
         distro_sort_name = get_windows_distro_sortname(ci_config)
         Globals.gazebodistro_branch = false
@@ -539,7 +575,11 @@ branch_index.each { lib_name, distro_configs ->
 
                 ${GLOBAL_SHELL_CMD}
                 ${extra_cmd}
+                ${check_ignored_files_sh_cmd(lib_name, ['./scripts/jenkins-scripts/tools/gz_ci.ignored', './scripts/jenkins-scripts/tools/gz_ci_used_by_colcon'])}
 
+                # Reads the shared compiler cache, keeps its own objects.
+                # Disabled for now: only the branch CI jobs use the cache.
+                # export SCCACHE_MODE=abi
                 export ARCH=${arch}
                 export DEST_BRANCH=\${DEST_BRANCH:-\$ghprbTargetBranch}
                 export SRC_BRANCH=\${SRC_BRANCH:-\$ghprbSourceBranch}
@@ -581,14 +621,22 @@ pkgconf_per_src_index.each { pkg_src, pkg_src_configs ->
 
   if (linux_ciconfigs && !exclusion_list.contains(canonical_lib_name))
   {
+    // For rotary packages, debbuilder/source names use the debbuilder prefix
+    // (e.g., gz-cmake → gz-rotary-cmake-debbuilder)
+    def collection_name = pkg_src_configs.values()[0][0].collection
+    def collection = gz_collections_yaml.collections.find { it.name == collection_name }
+    def lib = collection.libs.find { it.name == canonical_lib_name }
+    def debbuilder_pkg_name = get_debbuilder_name(lib, collection.packaging, collection_name)
+                                .replace("-debbuilder", "")
+
     // - DEBBUILD jobs -------------------------------------------------
-    generate_debbuilder_job(pkg_src,
+    generate_debbuilder_job(debbuilder_pkg_name,
       pre_setup_script_hooks
     )
     // - SOURCE jobs ---------------------------------------------------
-    def gz_source_job = job("${pkg_src}-source")
+    def gz_source_job = job("${debbuilder_pkg_name}-source")
     OSRFSourceCreation.create(gz_source_job, [
-      PACKAGE: pkg_src,
+      PACKAGE: debbuilder_pkg_name,
       SOURCE_REPO_URI: "https://github.com/gazebosim/${canonical_lib_name}.git"])
     OSRFSourceCreation.call_uploader_and_releasepy(gz_source_job,
       canonical_lib_name,
@@ -597,6 +645,8 @@ pkgconf_per_src_index.each { pkg_src, pkg_src_configs ->
   }
 
   // 2. Generate all -ci-install jobs
+  def install_collection_name = pkg_src_configs.values()[0][0].collection
+  def gzdev_project = (install_collection_name == 'rotary') ? 'rotary' : ''
   pkg_src_configs.each { pkg_src_config ->
     def config_name = pkg_src_config.getKey()
     def pkg_config = gz_collections_yaml.packaging_configs.find{ it.name == config_name }
@@ -611,12 +661,14 @@ pkgconf_per_src_index.each { pkg_src, pkg_src_configs ->
           pkg_src,
           canonical_lib_name,
           pkg_system.version,
-          arch)
+          arch,
+          gzdev_project)
       } else if (pkg_system.so == 'darwin') {
         install_job_name = generate_brew_install(
           pkg_src,
           canonical_lib_name,
-          arch)
+          arch,
+          gzdev_project)
       } else {
         assert("Unexpected pkg_system.so: " + pkg_system.so)
       }
@@ -663,7 +715,7 @@ collection_job_names.each { collection_name, job_names ->
       def collection = gz_collections_yaml.collections.find { it.name == collection_name }
       if (collection.packaging?.linux?.nightly) {
         collection.libs.each { lib ->
-          name(get_debbuilder_name(lib, collection.packaging))
+          name(get_debbuilder_name(lib, collection.packaging, collection_name))
         }
       }
     }
@@ -687,7 +739,14 @@ collection_job_names.each { collection_name, job_names ->
     }
 
     configure { view ->
-      view / columns << "hudson.plugins.warnings.WarningsColumn" (plugin: 'warnings@5.0.1')
+      // warnings-ng issues column. Jenkins loads the view without calling its
+      // constructor, so set the fields the constructor would give a default.
+      view / columns << 'io.jenkins.plugins.analysis.core.columns.IssuesTotalColumn' {
+        selectTools(false)
+        tools()
+        name('# Issues')
+        type('TOTAL')
+      }
 
       def topPortlets = view / NodeBuilder.newInstance().topPortlets {}
 
