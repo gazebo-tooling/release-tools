@@ -5,6 +5,10 @@ import shutil
 from .fsops import remove_tree
 from .runner import CIError, section
 
+# Temporary C++20 test run (gazebosim/gz-cmake#580). OGRE 1.10 in the conda
+# env does not build at C++20, so skip ogre1.
+CXX20_ARGS = ["-DCMAKE_CXX_STANDARD=20", "-DSKIP_ogre=ON"]
+
 
 def build(runner, cfg, platform, package, env):
     """Dependencies without tests, then the package with tests."""
@@ -20,12 +24,12 @@ def build(runner, cfg, platform, package, env):
                  f"{package}"):
         runner.run("colcon", common + ["--packages-skip", package] + build_type
                    + ["-DBUILD_TESTING=0", f"-DCMAKE_CXX_FLAGS={cxx_flags}"]
-                   + list(platform.cmake_args) + handlers,
+                   + list(platform.cmake_args) + CXX20_ARGS + handlers,
                    cwd=cfg.ws, env=env)
     with section(f"colcon compilation with tests for {package}"):
         runner.run("colcon", common + ["--packages-select", package]
                    + build_type + list(cfg.extra_cmake_args)
-                   + list(platform.cmake_args)
+                   + list(platform.cmake_args) + CXX20_ARGS
                    + [" -DBUILD_TESTING=1"] + handlers,
                    cwd=cfg.ws, env=env)
 

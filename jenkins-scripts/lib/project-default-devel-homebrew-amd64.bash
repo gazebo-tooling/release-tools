@@ -220,6 +220,8 @@ fi
 if brew ruby -e "exit '${PROJECT_FORMULA}'.f.respond_to?(:ci_cmake_args)"; then
   CMAKE_ARGS="${CMAKE_ARGS} "$(brew ruby -e "puts '${PROJECT_FORMULA}'.f.ci_cmake_args")
 fi
+# Temporary C++20 test run (gazebosim/gz-cmake#580)
+CMAKE_ARGS="${CMAKE_ARGS} -DCMAKE_CXX_STANDARD=20"
 
 # if we are using dart@6.10.0 (custom OR port), need to add dartsim library path since it is keg-only
 if brew ruby -e "exit ! '${PROJECT_FORMULA}'.f.recursive_dependencies.map(&:name).keep_if { |d| d == 'osrf/simulation/dartsim@6.10.0' }.empty?"; then
