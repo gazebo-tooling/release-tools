@@ -467,6 +467,9 @@ COPY --chown=\$USER:\$USER ${SOFTWARE_DIR} ${WORKSPACE}/${SOFTWARE_DIR}
 DELIM_DOCKER4
 fi
 
+# Nothing below writes the workspace path into build.sh or the Dockerfile
+sccache_set_container_workspace
+
 echo '# BEGIN SECTION: see build.sh script'
 cat build.sh
 echo '# END SECTION'
