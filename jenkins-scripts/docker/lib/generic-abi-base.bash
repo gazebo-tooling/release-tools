@@ -48,8 +48,9 @@ echo '# END SECTION'
 fi
 
 echo '# BEGIN SECTION: compile and install branch: ${DEST_BRANCH}'
-cp -a $WORKSPACE/${ABI_JOB_SOFTWARE_NAME} /tmp/${ABI_JOB_SOFTWARE_NAME}
-cd /tmp/${ABI_JOB_SOFTWARE_NAME}
+# Both branches build in the checkout of the workspace, with the paths of the
+# branch CI builds: the compiler cache only matches compiles of the same paths
+cd $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 git fetch origin
 git checkout origin/${DEST_BRANCH}
 # Install dependencies again in case packages.apt files are changed
@@ -61,7 +62,7 @@ cd $WORKSPACE/build
 cmake ${ABI_JOB_CMAKE_PARAMS} \\
   -DBUILD_TESTING=OFF \\
   -DCMAKE_INSTALL_PREFIX=/usr/local/destination_branch \\
-  /tmp/${ABI_JOB_SOFTWARE_NAME}
+  $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 make -j${MAKE_JOBS}
 sudo make install
 DEST_DIR=\$(find /usr/local/destination_branch/include -name ${ABI_JOB_HEADER_PREFIX} -type d | sed -e 's:.*/include/::')
@@ -70,11 +71,11 @@ echo '# END SECTION'
 echo '# BEGIN SECTION: compile and install branch: ${SRC_BRANCH}'
 # 2.2 Target branch
 # Reusing the same building and source directory to save bandwith and
-# compilation time.
-cd /tmp/${ABI_JOB_SOFTWARE_NAME}
-git remote add source_repo ${SRC_REPO}
-git fetch source_repo
-git checkout source_repo/${SRC_BRANCH}
+# compilation time. No new remote: the workspace keeps the checkout for the
+# next build, and a remote would already exist there.
+cd $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
+git fetch ${SRC_REPO} ${SRC_BRANCH}
+git checkout FETCH_HEAD
 # Install dependencies again in case packages.apt files are changed
 sudo apt install -y \$(sort -u \$(find .github/ci -iname 'packages-'$DISTRO'.apt' -o -iname 'packages.apt') | tr '\n' ' ')
 # Normal cmake routine for ${ABI_JOB_SOFTWARE_NAME}
@@ -84,7 +85,7 @@ cd $WORKSPACE/build
 cmake ${ABI_JOB_CMAKE_PARAMS} \\
   -DBUILD_TESTING=OFF \\
   -DCMAKE_INSTALL_PREFIX=/usr/local/source_branch \\
-  /tmp/${ABI_JOB_SOFTWARE_NAME}
+  $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 make -j${MAKE_JOBS}
 sudo make install
 SRC_DIR=\$(find /usr/local/source_branch/include -name ${ABI_JOB_HEADER_PREFIX} -type d | sed -e 's:.*/include/::')
