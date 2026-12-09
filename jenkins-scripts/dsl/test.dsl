@@ -231,7 +231,7 @@ def sccache_test_quiet = { sccache_job ->
       }
       def params = project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions'
       def rtools = params.children().find { (it / 'name').text() == 'RTOOLS_BRANCH' }
-      (rtools / 'defaultValue').setValue('jrivero/sccache_citest_jobname')
+      (rtools / 'defaultValue').setValue('jrivero/sccache_container_workspace_citest')
     }
   }
 }
@@ -249,6 +249,9 @@ def sccache_test_shell = { lines ->
 //           tests. The tests still compile.
 [
   [lib: 'gz-math', branch: 'gz-math8', pr: 'gz-math8'],
+  // gazebosim/sdformat#1803: the pull request job reused the sdformattest
+  // module of the branch job, with the branch job's source path
+  [lib: 'sdformat', branch: 'main', pr: 'main'],
   // gazebosim/gz-physics#1175
   [lib: 'gz-physics', branch: 'gz-physics7', pr: 'mergify/bp/gz-physics7/pr-1172',
    extra: ['export MAKE_JOBS=1']],
@@ -278,11 +281,14 @@ def sccache_test_shell = { lines ->
     sccache_job.with {
       parameters {
         stringParam('sha1', j.branch, "Branch of ${t.lib} to build")
+        stringParam('EXTRA_CMAKE_PARAMS', '',
+                    'Extra CMake arguments, for example warning flags')
       }
       steps {
         shell(sccache_test_shell(extra + [
           "export SCCACHE_MODE=${j.mode}",
           "export BUILDING_SOFTWARE_DIRECTORY=${t.lib}",
+          'export BUILDING_EXTRA_CMAKE_PARAMS="${EXTRA_CMAKE_PARAMS}"',
           'export DISTRO=noble',
           'export ARCH=amd64'] + build))
       }
