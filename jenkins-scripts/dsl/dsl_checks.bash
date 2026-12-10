@@ -86,6 +86,16 @@ if [[ -n ${empty_branches_on_github_triggered} ]]; then
   exit 1
 fi
 
+# osx_conda_noble_canary keeps gz-math only through its exclude.all list.
+# Remove this check with the canary, when osx_conda_noble enables pr
+mac_pr_jobs=$(ls -- *-pr-cnlmac.xml 2>/dev/null || true)
+if [[ ${mac_pr_jobs} != gz_math-pr-cnlmac.xml ]]; then
+  echo "Expected gz_math-pr-cnlmac.xml as the only macOS pull request job, found:"
+  echo "${mac_pr_jobs}"
+  echo "Update exclude.all of osx_conda_noble_canary in gz-collections.yaml"
+  exit 1
+fi
+
 # Filter out the previous auto jobs
 filtered_dir=$(mktemp -d)
 cp -- *-abichecker-*.xml "${filtered_dir}"
