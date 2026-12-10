@@ -56,6 +56,9 @@ class GenericAnyJobGitHub
           }
           extensions {
             relativeTargetDirectory(github_repo_name)
+            // Drop deleted branches before fetching, so an old branch named
+            // like the prefix of a new one (foo vs foo/bar) does not break it
+            pruneBranches()
           }
 
           branch('${sha1}')

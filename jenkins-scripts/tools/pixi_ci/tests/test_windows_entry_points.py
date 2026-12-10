@@ -44,6 +44,18 @@ def test_jobs_call_the_wrapper_with_the_library_name():
     assert "-default-devel-windows-amd64.bat" not in text
 
 
+def test_jobs_run_python_through_the_bootstrap_env():
+    # the Windows agents have no system python
+    text = DSL.read_text()
+    assert ('call "./scripts/jenkins-scripts/lib/python_wrapper.bat" '
+            './scripts/jenkins-scripts/tools/check_pr_skip.py' in text)
+    assert "\n    python " not in text
+    wrapper = (LIB / "python_wrapper.bat").read_bytes().decode()
+    assert ('set "BOOTSTRAP_PYTHON=%PIXI_BOOTSTRAP_PROJECT_PATH%'
+            '\\.pixi\\envs\\default\\python.exe"\r\n' in wrapper)
+    assert '"%BOOTSTRAP_PYTHON%" %*\r\nexit /b %errorlevel%\r\n' in wrapper
+
+
 def test_wrapper_finds_jenkins_scripts_from_its_own_path():
     # the jobs call it directly, nobody sets SCRIPT_DIR for it
     lines = (LIB / "colcon-default-devel-windows.bat").read_bytes().decode().split("\r\n")
@@ -91,7 +103,9 @@ def test_removing_the_project_fails_if_it_survives():
     # rmdir /s /q leaves the files it can not delete and sets no errorlevel
     lines = (LIB / "windows_library.bat").read_bytes().decode().split("\r\n")
     label = lines.index(":pixi_remove_project")
-    body = lines[label:lines.index("goto :EOF", label)]
+    # a failed check_pr_skip.py before it leaves errorlevel 1: return 0 itself
+    body = lines[label:lines.index("exit /b 0", label) + 1]
+    assert "goto :EOF" not in body
     remove = body.index('if exist "%PIXI_PROJECT_PATH%" rmdir /s /q "%PIXI_PROJECT_PATH%"')
     check = body.index('if exist "%PIXI_PROJECT_PATH%" (')
     assert remove < check

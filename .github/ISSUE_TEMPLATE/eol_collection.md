@@ -20,21 +20,19 @@ When opening PRs, add a link back to this issue for easier tracking.
 - [ ] Make releases with outstanding changes in each library about to be EOL'ed
     * <!-- LIST PRs HERE -->
 - [ ] Archive release repos in [gazebo-release](https://github.com/gazebo-release) for all libraries after the last release has been made
-- [ ] Update `release-tools` after all releases have been made ([example](https://github.com/gazebo-tooling/release-tools/pull/369))
+- [ ] Disable jenkins CI in `release-tools` after all releases have been made ([example](https://github.com/gazebo-tooling/release-tools/pull/1586))
     * <!-- LINK PR HERE -->
 - [ ] Deprecate homebrew bottles if they aren't deprecated yet (don't disable them) using the [add_deprecate.py script](https://github.com/osrf/homebrew-simulation/blob/master/.github/ci/add_deprecate.py) ([example](https://github.com/osrf/homebrew-simulation/pull/3598))
     * <!-- LINK PR HERE -->
 - [ ] Remove badges from `homebrew-simulation` README ([example](https://github.com/osrf/homebrew-simulation/pull/3647))
     * <!-- LINK PR HERE -->
-- [ ] Remove from buildfarmer ([example](https://github.com/osrf/homebrew-simulation/pull/1785))
+- [ ] Remove from buildfarmer ([example](https://github.com/osrf/buildfarm-tools-private/pull/126))
     * <!-- LINK PR HERE -->
 - [ ] Remove from `pr-collection-labeler` ([example](https://github.com/gazebo-tooling/pr-collection-labeler/pull/13))
     * <!-- LINK PR HERE -->
-- [ ] Remove from `ros_ign` ([example](https://github.com/gazebosim/ros_ign/pull/199))
+- [ ] Update `ros_gz` README ([example](https://github.com/gazebosim/ros_gz/pull/1044))
     * <!-- LINK PR HERE -->
-- [ ] Sync latest binaries to http://packages.ros.org ([example](https://github.com/ros-infrastructure/reprepro-updater/pull/145))
-    * <!-- LINK PR HERE -->
-- [ ] Remove from `gzdev`'s `ign_docker_env` ([example](https://github.com/gazebo-tooling/gzdev/pull/56))
+- [ ] Sync latest binaries to http://packages.ros.org, if applicable ([example](https://github.com/ros-infrastructure/reprepro-updater/pull/145))
     * <!-- LINK PR HERE -->
 - [ ] Close "<collection> support" ticket after final releases ([example](https://github.com/gazebo-tooling/release-tools/issues/297#issuecomment-1002232980))
     * <!-- LINK COMMENT HERE -->
