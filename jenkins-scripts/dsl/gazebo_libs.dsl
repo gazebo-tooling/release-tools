@@ -450,10 +450,13 @@ gz_collections_yaml.collections.each { collection ->
         platform = distro
       } else if (ci_config.system.so == 'darwin' && ci_config.system.distribution == 'conda') {
         platform = 'osx_' + distro
-      } else if (ci_config.system.so == 'darwin') {
+      } else if (ci_config.system.so == 'darwin' && ci_config.system.distribution == 'macOSX') {
         platform = 'homebrew_' + arch
       } else if (ci_config.system.so == 'windows') {
         platform = distro
+      } else {
+        // The job loops below take any other darwin config as brew
+        assert false : "Unsupported system in ci_config ${config_name}: ${ci_config.system}"
       }
       branch_index[lib_name][platform] = branch_index[lib_name][platform]?: ['pr':[], 'pr_abichecker':[]]
       if (categories_enabled.contains('pr'))
