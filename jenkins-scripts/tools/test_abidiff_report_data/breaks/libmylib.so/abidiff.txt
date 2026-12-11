@@ -1,0 +1,42 @@
+Leaf changes summary: 9 artifacts changed
+Changed leaf types summary: 2 leaf types changed
+Removed/Changed/Added functions summary: 2 Removed, 2 Changed, 2 Added functions
+Removed/Changed/Added variables summary: 1 Removed, 0 Changed, 0 Added variable
+
+2 Removed functions:
+
+  [D] 'function int mylib::Add(int, int)'    {_ZN5mylib3AddEii}
+  [D] 'method int mylib::Runner::Step(int)'    {_ZN5mylib6Runner4StepEi}
+
+2 Added functions:
+
+  [A] 'function int mylib::Add(long int, long int)'    {_ZN5mylib3AddEll}
+  [A] 'method int mylib::Runner::Step(long int)'    {_ZN5mylib6Runner4StepEl}
+
+2 functions with some sub-type change:
+
+  [C] 'method virtual double mylib::Shape::Area() const' at mylib.hh:11:1 has some sub-type changes:
+    the vtable offset of method virtual double mylib::Shape::Area() const changed from 2 to 3
+      note that this is an ABI incompatible change to the vtable of class mylib::Shape
+
+  [C] 'method virtual double mylib::Shape::Perimeter() const' at mylib.hh:10:1 has some sub-type changes:
+    the vtable offset of method virtual double mylib::Shape::Perimeter() const changed from 3 to 2
+      note that this is an ABI incompatible change to the vtable of class mylib::Shape
+
+1 Removed variable:
+
+  [D] 'int mylib::counter'    {_ZN5mylib7counterE}
+
+'struct mylib::Config at config.hh:4:1' changed:
+  type size changed from 32 to 64 (in bits)
+  1 data member insertion:
+    'int b', at offset 32 (in bits) at config.hh:4:1
+  one impacted interface:
+    function int mylib::ConfigA(const mylib::Config&)
+
+'struct mylib::Model at Model.hh:4:1' changed:
+  type size changed from 32 to 64 (in bits)
+  1 data member insertion:
+    'int extra', at offset 32 (in bits) at Model.hh:4:1
+  one impacted interface:
+    function int mylib::ModelId(const mylib::Model&)
