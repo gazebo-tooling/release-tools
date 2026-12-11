@@ -140,6 +140,12 @@ for lib in \$(find /usr/local/destination_branch/lib /usr/local/source_branch/li
     abidiff --leaf-changes-only --impacted-interfaces --no-unreferenced-symbols \\
       \${w}/base.abi \${w}/pr.abi > \${w}/abidiff.txt || rc=\$?
     echo \${rc} > \${w}/abidiff.rc
+    # TEST ONLY: the same comparison on the .so files must print the same
+    abidiff --leaf-changes-only --impacted-interfaces --no-unreferenced-symbols \\
+      --hd1 /usr/local/destination_branch/include --hd2 /usr/local/source_branch/include \\
+      /usr/local/destination_branch/lib/\${lib} /usr/local/source_branch/lib/\${lib} > \${w}/abidiff_so.txt || true
+    echo "TEST ONLY .so vs ABIXML abidiff for \${lib}:"
+    diff \${w}/abidiff.txt \${w}/abidiff_so.txt && echo 'identical' || true
   fi
 done
 # Writes reports/compat_report.html and reports/verdict, overwriting the

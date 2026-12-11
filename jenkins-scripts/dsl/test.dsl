@@ -216,3 +216,50 @@ test_dummy_job.with {
     numToKeep(25)
   }
 }
+
+// TEST ONLY, never merge: libabigail ABI checker jobs (jrivero/abidiff_checker).
+// DEST_BRANCH, SRC_BRANCH and SRC_REPO default to the base branch itself:
+// pass them to compare a PR branch.
+def abidiff_test_quiet = { abi_job ->
+  abi_job.with {
+    configure { project ->
+      (project / 'publishers').children().removeAll {
+        it.name() in ['hudson.plugins.emailext.ExtendedEmailPublisher',
+                      'com.chikli.hudson.plugin.naginator.NaginatorPublisher']
+      }
+      def params = project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions'
+      def rtools = params.children().find { (it / 'name').text() == 'RTOOLS_BRANCH' }
+      (rtools / 'defaultValue').setValue('jrivero/abidiff_checker_citest')
+    }
+  }
+}
+
+[
+  [lib: 'gz-sim', branch: 'gz-sim8', distro: 'noble'],
+  [lib: 'gz-physics', branch: 'gz-physics7', distro: 'noble', extra: ['export MAKE_JOBS=1']],
+  [lib: 'gz-math', branch: 'gz-math7', distro: 'noble'],
+  [lib: 'gz-sim', branch: 'gz-sim10', distro: 'resolute'],
+  [lib: 'gz-math', branch: 'ign-math6', distro: 'jammy'],
+].each { t ->
+  def abi_job = job("_test_abidiff_${t.lib.replaceAll('-', '_')}-abichecker-${t.distro}-amd64")
+  OSRFLinuxABIGitHub.create(abi_job)
+  OSRFGitHub.create(abi_job, "gazebosim/${t.lib}", t.branch, t.lib)
+  abidiff_test_quiet(abi_job)
+  abi_job.with {
+    steps {
+      shell((['#!/bin/bash -xe', ''] + (t.extra ?: []) + [
+        "export DISTRO=${t.distro}",
+        'export ARCH=amd64',
+        "export DEST_BRANCH=\${DEST_BRANCH:-${t.branch}}",
+        "export SRC_BRANCH=\${SRC_BRANCH:-${t.branch}}",
+        "export SRC_REPO=\${SRC_REPO:-https://github.com/gazebosim/${t.lib}.git}",
+        "export ABI_JOB_SOFTWARE_NAME=${t.lib}",
+        '/bin/bash -xe ./scripts/jenkins-scripts/docker/gz-abichecker.bash']).join('\n') + '\n')
+    }
+    // Same as the production ABI jobs in gazebo_libs.dsl
+    configure { project ->
+      (project / 'builders').children().findAll { it.name() == 'hudson.tasks.Shell' }.last()
+        .appendNode('unstableReturn', 3)
+    }
+  }
+}
