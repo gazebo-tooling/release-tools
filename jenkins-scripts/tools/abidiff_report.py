@@ -10,12 +10,20 @@ The job leaves a work dir with:
   <lib>.so/abidiff.txt, abidiff.rc
                              abidiff --leaf-changes-only --impacted-interfaces
                              output and exit code
+
+It writes <out-dir>/compat_report.html and <out-dir>/verdict (one word:
+compatible, incompatible or error) and exits 0; the job turns the verdict
+into the build result.
 """
 
 from __future__ import annotations
 
+import argparse
+import html
 import os
 import re
+import sys
+import traceback
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -79,6 +87,18 @@ class LibResult:
     counted: list[tuple[Entry, Decl | None]]
     private: list[tuple[Entry, Decl | None]]
     raw: str
+
+
+@dataclass
+class ReportContext:
+    lib_name: str
+    dest_branch: str
+    src_branch: str
+    base_repo: str
+    base_commit: str
+    src_repo: str
+    src_commit: str
+    source_prefix: str      # where the job builds from, /tmp/<lib>
 
 
 def _loc(file, line):
@@ -280,3 +300,154 @@ def overall(results: list[LibResult]) -> str:
     if not results or 'error' in verdicts:
         return 'error'
     return 'incompatible' if 'incompatible' in verdicts else 'compatible'
+
+
+_GITHUB = re.compile(r'^https://github\.com/([^/]+)/([^/]+?)(?:\.git)?/?$')
+
+
+def _github(repo: str) -> str | None:
+    m = _GITHUB.match(repo)
+    return f'https://github.com/{m.group(1)}/{m.group(2)}' if m else None
+
+
+def source_link(decl: Decl, repo: str, commit: str, source_prefix: str) -> tuple[str, str | None]:
+    """Text 'path:line' for a declaration, and its GitHub URL when there is one."""
+    prefix = source_prefix.rstrip('/') + '/'
+    path = decl.filepath or ''
+    rel = path[len(prefix):] if path.startswith(prefix) else None
+    shown = f'{rel or path}:{decl.line}'
+    url = _github(repo)
+    if rel is None or url is None:
+        return shown, None
+    return shown, f'{url}/blob/{commit}/{rel}#L{decl.line}'
+
+
+def _e(text) -> str:
+    return html.escape(str(text))
+
+
+def _location(entry: Entry, decl: Decl | None, ctx: ReportContext) -> str:
+    if decl is None:
+        return _e(f'{entry.loc[0]}:{entry.loc[1]}') if entry.loc else ''
+    on_base = entry.change == 'removed'
+    shown, url = source_link(decl, ctx.base_repo if on_base else ctx.src_repo,
+                             ctx.base_commit if on_base else ctx.src_commit, ctx.source_prefix)
+    return f'<a href="{_e(url)}">{_e(shown)}</a>' if url else _e(shown)
+
+
+def _commit(repo: str, commit: str) -> str:
+    url = _github(repo)
+    return f'<a href="{_e(url)}/commit/{_e(commit)}">{_e(commit)}</a>' if url else _e(commit)
+
+
+def _entry_html(entry: Entry, decl: Decl | None, ctx: ReportContext) -> str:
+    out = [f'<li><b>{_e(entry.change)} {_e(entry.kind)}</b> <code>{_e(entry.name)}</code>']
+    location = _location(entry, decl, ctx)
+    if location:
+        out.append(f'<br>{location}')
+    if entry.details:
+        out.append('<pre>' + _e('\n'.join(entry.details)) + '</pre>')
+    if entry.impacted:
+        label = f'affects {len(entry.impacted)} interface{"s" if len(entry.impacted) > 1 else ""}'
+        items = '<ul>' + ''.join(f'<li><code>{_e(i)}</code></li>' for i in entry.impacted) + '</ul>'
+        if len(entry.impacted) > 10:
+            out.append(f'<details><summary>{label}</summary>{items}</details>')
+        else:
+            out.append(f'<p>{label}:</p>{items}')
+    out.append('</li>')
+    return ''.join(out)
+
+
+def _sort_key(pair):
+    entry = pair[0]
+    return (entry.kind != 'type', ('removed', 'changed', 'added').index(entry.change))
+
+
+def _counts(result: LibResult) -> dict[str, int]:
+    counts = {'removed': 0, 'changed': 0, 'added': 0}
+    for entry, _ in result.counted:
+        counts[entry.change] += 1
+    return counts
+
+
+def render_html(results: list[LibResult], ctx: ReportContext) -> str:
+    """The report page: plain HTML, no scripts, readable without CSS."""
+    title = f'API_ABI report: {_e(ctx.lib_name)}'
+    out = ['<!DOCTYPE html>', '<html><head><meta charset="utf-8">',
+           f'<title>{title}</title></head><body>', f'<h1>{title}</h1>',
+           f'<p>Base: {_e(ctx.base_repo)} {_e(ctx.dest_branch)} @ '
+           f'{_commit(ctx.base_repo, ctx.base_commit)}<br>'
+           f'PR: {_e(ctx.src_repo)} {_e(ctx.src_branch)} @ '
+           f'{_commit(ctx.src_repo, ctx.src_commit)}, merged into the base</p>',
+           f'<h2>Verdict: {_e(overall(results).upper())}</h2>']
+    if not results:
+        out.append('<p>No shared libraries were compared.</p>')
+    else:
+        out.append('<table border="1"><tr><th>library</th><th>verdict</th><th>removed</th>'
+                   '<th>changed</th><th>added</th><th>note</th></tr>')
+        for r in results:
+            c = _counts(r)
+            out.append(f'<tr><td><a href="#{_e(r.name)}">{_e(r.name)}</a></td>'
+                       f'<td>{_e(r.verdict)}</td><td>{c["removed"]}</td><td>{c["changed"]}</td>'
+                       f'<td>{c["added"]}</td><td>{_e(r.note)}</td></tr>')
+        out.append('</table>')
+    for r in results:
+        out.append(f'<h2 id="{_e(r.name)}">{_e(r.name)}: {_e(r.verdict.upper())}</h2>')
+        if r.note:
+            out.append(f'<p>{_e(r.note)}</p>')
+        if r.counted:
+            out.append('<ol>' + ''.join(_entry_html(e, d, ctx)
+                                        for e, d in sorted(r.counted, key=_sort_key)) + '</ol>')
+        elif r.verdict == 'compatible':
+            out.append('<p>No ABI changes in the public interfaces.</p>')
+        if r.private:
+            out.append(f'<details><summary>Private exported symbols (not counted): '
+                       f'{len(r.private)}</summary><p>Declared in headers that are not '
+                       'installed.</p><ol>'
+                       + ''.join(_entry_html(e, d, ctx) for e, d in r.private) + '</ol></details>')
+        if r.raw:
+            out.append(f'<details><summary>Full abidiff output</summary><pre>{_e(r.raw)}</pre>'
+                       '</details>')
+    out.append('</body></html>')
+    return '\n'.join(out) + '\n'
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    for flag in ('work-dir', 'out-dir', 'lib-name', 'dest-branch', 'src-branch', 'base-repo',
+                 'base-commit', 'src-repo', 'src-commit', 'source-prefix'):
+        parser.add_argument(f'--{flag}', required=True)
+    args = parser.parse_args(argv)
+    ctx = ReportContext(args.lib_name, args.dest_branch, args.src_branch, args.base_repo,
+                        args.base_commit, args.src_repo, args.src_commit, args.source_prefix)
+    work = Path(args.work_dir)
+    tails = {}
+    for side in ('base', 'pr'):
+        headers = work / f'{side}.headers'
+        tails[side] = public_tails(headers.read_text().split()) if headers.exists() else set()
+    results = []
+    for lib_dir in sorted(d for d in work.iterdir() if d.is_dir()) if work.is_dir() else []:
+        # Without the header lists every member function would look private
+        if not tails['base'] or not tails['pr']:
+            results.append(LibResult(lib_dir.name, 'error', 'installed header list missing',
+                                     [], [], ''))
+            continue
+        try:
+            results.append(check_library(lib_dir, tails['base'], tails['pr']))
+        except Exception as exc:  # one broken library must not hide the others
+            traceback.print_exc()
+            results.append(LibResult(lib_dir.name, 'error', f'checker failed: {exc}', [], [], ''))
+    out = Path(args.out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'compat_report.html').write_text(render_html(results, ctx))
+    verdict = overall(results)
+    (out / 'verdict').write_text(verdict + '\n')
+    print(f'ABI checker verdict: {verdict}')
+    for r in results:
+        print(f'  {r.name}: {r.verdict} {r.note}'.rstrip())
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

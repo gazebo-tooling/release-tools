@@ -272,5 +272,104 @@ class TestOverall(unittest.TestCase):
         self.assertEqual(ar.overall([self.result('incompatible'), self.result('error')]), 'error')
 
 
+REPO = 'https://github.com/gazebosim/mylib.git'
+
+
+class TestSourceLink(unittest.TestCase):
+
+    MODEL = ar.Decl('mylib::Model', '/tmp/mylib/include/mylib/Model.hh', 4, None)
+
+    def test_source_link_github(self):
+        self.assertEqual(ar.source_link(self.MODEL, REPO, 'abc123', '/tmp/mylib'), (
+            'include/mylib/Model.hh:4',
+            'https://github.com/gazebosim/mylib/blob/abc123/include/mylib/Model.hh#L4'))
+        self.assertEqual(
+            ar.source_link(self.MODEL, 'https://github.com/someone/mylib', 'abc123', '/tmp/mylib'),
+            ('include/mylib/Model.hh:4',
+             'https://github.com/someone/mylib/blob/abc123/include/mylib/Model.hh#L4'))
+
+    def test_source_link_no_link(self):
+        self.assertEqual(
+            ar.source_link(self.MODEL, 'git@github.com:someone/mylib.git', 'abc123', '/tmp/mylib'),
+            ('include/mylib/Model.hh:4', None))
+        self.assertIsNone(
+            ar.source_link(self.MODEL, 'https://gitlab.com/x/mylib.git', 'abc123', '/tmp/mylib')[1])
+        config = ar.Decl('mylib::Config', '/tmp/build/include/mylib/config.hh', 4, None)
+        self.assertEqual(ar.source_link(config, REPO, 'abc123', '/tmp/mylib'),
+                         ('/tmp/build/include/mylib/config.hh:4', None))
+        other = ar.Decl('x', '/tmp/mylib_other/x.hh', 2, None)
+        self.assertEqual(ar.source_link(other, REPO, 'abc123', '/tmp/mylib'),
+                         ('/tmp/mylib_other/x.hh:2', None))
+
+
+class TestRender(unittest.TestCase):
+
+    def test_render_escapes(self):
+        name = ('function std::ostream& gz::math::operator<<(std::ostream&, '
+                'const gz::math::Vector3<double>&)')
+        entry = ar.Entry('function', 'removed', name, '_ZN2gz4mathlsERSoRKNS0_7Vector3IdEE', None)
+        result = ar.LibResult('libgz-math8.so', 'incompatible', '', [(entry, None)], [], name)
+        ctx = ar.ReportContext('gz-math', 'gz-math8', 'feature', REPO, 'base111', REPO, 'pr222',
+                               '/tmp/gz-math')
+        html = ar.render_html([result], ctx)
+        self.assertIn('operator&lt;&lt;', html)
+        self.assertIn('Vector3&lt;double&gt;', html)
+        self.assertNotIn('operator<<', html)
+        self.assertNotIn('<script', html)
+
+
+class TestMain(unittest.TestCase):
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.work, self.out = self.tmp / 'work', self.tmp / 'out'
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp)
+
+    def run_main(self, scenario=None):
+        if scenario:
+            shutil.copytree(DATA / scenario, self.work)
+        rc = ar.main(['--work-dir', str(self.work), '--out-dir', str(self.out),
+                      '--lib-name', 'mylib', '--dest-branch', 'mylib1', '--src-branch', 'feature',
+                      '--base-repo', REPO, '--base-commit', 'base111',
+                      '--src-repo', REPO, '--src-commit', 'pr222', '--source-prefix', '/tmp/mylib'])
+        self.assertEqual(rc, 0)
+        return ((self.out / 'verdict').read_text(),
+                (self.out / 'compat_report.html').read_text())
+
+    def test_main_breaks(self):
+        verdict, html = self.run_main('breaks')
+        self.assertEqual(verdict, 'incompatible\n')
+        self.assertIn('API_ABI report: mylib', html)
+        self.assertIn('INCOMPATIBLE', html)
+        self.assertIn('https://github.com/gazebosim/mylib/blob/pr222/include/mylib/Model.hh#L4', html)
+        self.assertNotIn('components/Model.hh#L4', html)
+        self.assertIn('https://github.com/gazebosim/mylib/blob/base111/src/lib.cc#L7', html)
+        self.assertIn('/tmp/build/include/mylib/config.hh:4', html)
+        self.assertNotIn('config.hh#L', html)
+        self.assertIn('Private exported symbols (not counted): 2', html)
+        self.assertIn('mylib::Runner::Step', html)
+        self.assertIn('Full abidiff output', html)
+
+    def test_main_compatible(self):
+        self.assertEqual(self.run_main('additions')[0], 'compatible\n')
+
+    def test_main_empty_work_dir(self):
+        self.work.mkdir()
+        (self.work / 'base.headers').write_text('mylib1/mylib/mylib.hh\n')
+        (self.work / 'pr.headers').write_text('mylib1/mylib/mylib.hh\n')
+        verdict, html = self.run_main()
+        self.assertEqual(verdict, 'error\n')
+        self.assertIn('API_ABI report: mylib', html)
+
+    def test_main_missing_headers(self):
+        shutil.copytree(DATA / 'breaks', self.work)
+        (self.work / 'pr.headers').unlink()
+        self.assertEqual(self.run_main()[0], 'error\n')
+        (self.work / 'pr.headers').write_text('')
+        self.assertEqual(self.run_main()[0], 'error\n')
+
+
 if __name__ == '__main__':
     unittest.main()
