@@ -9,11 +9,6 @@
 # ABI_JOB_PKG_DEPENDENCIES: (optional) list (space separated) of pkg dependencies
 # ABI_JOB_PKG_DEPENDENCIES_VAR_NAME: (option) variable in archive to get dependencies from
 # ABI_JOB_CMAKE_PARAMS: (option) cmake parameters to be pased to cmake configuration
-# ABI_JOB_HEADER_PREFIX: (optional) hint for identifying header install prefix
-# ABI_JOB_IGNORE_HEADERS: (optional) relative (to root project path) list (space separated)
-#                         of path headers to ignore
-# ABI_JOB_EXTRA_GCC_OPTIONS: (optional) inject gcc_options in the descriptor file
-#                            one per line
 # ABI_JOB_BASE_REPO: (mandatory) upstream repository URL that DEST_BRANCH is
 #                    always fetched from
 
@@ -40,11 +35,6 @@ echo '# END SECTION'
 if [[ "${ABI_JOB_PKG_DEPENDENCIES_VAR_NAME}" != "" ]]; then
   eval ABI_JOB_PKG_DEPENDENCIES="\$${ABI_JOB_PKG_DEPENDENCIES_VAR_NAME} ${ABI_JOB_PKG_DEPENDENCIES}"
 fi
-if [[ -z "${ABI_JOB_HEADER_PREFIX}" ]]; then
-  eval ABI_JOB_HEADER_PREFIX="\$${ABI_JOB_SOFTWARE_NAME}-*"
-fi
-
-ABI_CXX_STANDARD=c++17
 
 cat > build.sh << DELIM
 $(generate_buildsh_header)
@@ -99,7 +89,6 @@ cmake ${ABI_JOB_CMAKE_PARAMS} \\
   /tmp/${ABI_JOB_SOFTWARE_NAME}
 make -j${MAKE_JOBS}
 sudo make install
-DEST_DIR=\$(find /usr/local/destination_branch/include -name ${ABI_JOB_HEADER_PREFIX} -type d | sed -e 's:.*/include/::')
 echo '# END SECTION'
 
 echo '# BEGIN SECTION: compile and install branch: ${SRC_BRANCH} merged into ${DEST_BRANCH}'
@@ -119,110 +108,47 @@ cmake ${ABI_JOB_CMAKE_PARAMS} \\
   /tmp/${ABI_JOB_SOFTWARE_NAME}
 make -j${MAKE_JOBS}
 sudo make install
-SRC_DIR=\$(find /usr/local/source_branch/include -name ${ABI_JOB_HEADER_PREFIX} -type d | sed -e 's:.*/include/::')
 echo '# END SECTION'
 
-echo '# BEGIN SECTION: install the ABI checker'
-# Install abi-compliance-checker.git
-cd $WORKSPACE
-rm -fr $WORKSPACE/abi-compliance-checker
-git clone https://github.com/lvc/abi-compliance-checker
-cd abi-compliance-checker
-sudo perl Makefile.pl -install --prefix=/usr
-
-mkdir -p $WORKSPACE/abi_checker
-cd $WORKSPACE/abi_checker
-
-cat > pkg.xml << CURRENT_DELIM
- <version>
-     branch: $DEST_BRANCH
- </version>
-
- <headers>
-   /usr/local/destination_branch/include/\$DEST_DIR
- </headers>
-
- ${EXTRA_INCLUDES}
-
- <skip_headers>
-CURRENT_DELIM
-
-for header in $ABI_JOB_IGNORE_HEADERS; do
-  echo "  /usr/local/destination_branch/include/\$DEST_DIR/\$header" >> pkg.xml
+echo '# BEGIN SECTION: compare the ABIs with abidiff'
+# Debug info (gz-cmake builds RelWithDebInfo by default) holds the types the
+# libraries use, so no header parsing and no compiler flags to guess.
+# The work dir lives in the build dir: created empty for the second build,
+# removed after the run.
+ABI_WORK=$WORKSPACE/build/abi_work
+REPORTS_DIR=$WORKSPACE/reports
+mkdir -p \${ABI_WORK} \${REPORTS_DIR}
+abidiff --version
+for pair in base:destination_branch pr:source_branch; do
+  (cd /usr/local/\${pair#*:}/include && find . -type f | sed 's:^\./::' | sort) > \${ABI_WORK}/\${pair%%:*}.headers
 done
-
-cat >> pkg.xml << CURRENT_DELIM_LIBS
- </skip_headers>
- <libs>
-   /usr/local/destination_branch/lib/
- </libs>
-
- <gcc_options>
-     -std=${ABI_CXX_STANDARD}
-     ${ABI_JOB_EXTRA_GCC_OPTIONS}
- </gcc_options>
-CURRENT_DELIM_LIBS
-
-cat > devel.xml << DEVEL_DELIM
- <version>
-     branch: $SRC_BRANCH
- </version>
-
- <headers>
-   /usr/local/source_branch/include/\$SRC_DIR
- </headers>
-
- ${EXTRA_INCLUDES}
-
- <skip_headers>
-DEVEL_DELIM
-
-for header in $ABI_JOB_IGNORE_HEADERS; do
-  echo "  /usr/local/source_branch/include/\$SRC_DIR/\$header" >> devel.xml
+for lib in \$(find /usr/local/destination_branch/lib /usr/local/source_branch/lib -maxdepth 1 -name 'lib*.so' -printf '%f\n' | sort -u); do
+  w=\${ABI_WORK}/\${lib}
+  mkdir -p \${w}
+  for pair in base:destination_branch pr:source_branch; do
+    side=\${pair%%:*}
+    prefix=/usr/local/\${pair#*:}
+    if [[ -e \${prefix}/lib/\${lib} ]]; then
+      abidw --headers-dir \${prefix}/include \${prefix}/lib/\${lib} > \${w}/\${side}.abi 2> \${w}/\${side}.abidw.log \\
+        || echo "abidw failed on \${prefix}/lib/\${lib}" >> \${w}/abidw.failed
+    fi
+  done
+  if [[ -f \${w}/base.abi && -f \${w}/pr.abi && ! -f \${w}/abidw.failed ]]; then
+    rc=0
+    abidiff --leaf-changes-only --impacted-interfaces --no-unreferenced-symbols \\
+      \${w}/base.abi \${w}/pr.abi > \${w}/abidiff.txt || rc=\$?
+    echo \${rc} > \${w}/abidiff.rc
+  fi
 done
-
-cat >> devel.xml << DEVEL_DELIM_LIBS
- </skip_headers>
-
- <libs>
-   /usr/local/source_branch/lib/
- </libs>
-
- <gcc_options>
-     -std=${ABI_CXX_STANDARD}
-     ${ABI_JOB_EXTRA_GCC_OPTIONS}
- </gcc_options>
-DEVEL_DELIM_LIBS
-echo '# END SECTION'
-
-echo '# BEGIN SECTION: display the xml configuration'
-cat devel.xml
-echo
-echo
-cat pkg.xml
-echo '# END SECTION'
-
-echo '# BEGIN SECTION: run the ABI checker'
-# clean previous reports
-REPORTS_DIR=$WORKSPACE/reports/
-rm -fr \${REPORTS_DIR} && mkdir -p \${REPORTS_DIR}
-rm -fr compat_reports/
-# run report tool
-# Use -quick for gz-physics to avoid OOM due to template-heavy headers
-ABI_CHECKER_EXTRA_ARGS=""
-if [[ "${ABI_JOB_SOFTWARE_NAME}" = "gz-physics" ]]; then
-  ABI_CHECKER_EXTRA_ARGS="-quick"
-fi
-abi-compliance-checker -lang C++ -lib ${ABI_JOB_SOFTWARE_NAME} \${ABI_CHECKER_EXTRA_ARGS} -old pkg.xml -new devel.xml || true
-
-# if report was not generated, run again with -quick
-if ! ls "compat_reports/${ABI_JOB_SOFTWARE_NAME}"
-then
-  abi-compliance-checker -lang C++ -lib ${ABI_JOB_SOFTWARE_NAME} -old pkg.xml -new devel.xml -quick || true
-fi
-
-# copy method version independant ( cp ... /*/ ... was not working)
-find compat_reports/ -name compat_report.html -exec cp {} \${REPORTS_DIR} \;
+# Writes reports/compat_report.html and reports/verdict, overwriting the
+# previous run's
+python3 $WORKSPACE/scripts/jenkins-scripts/tools/abidiff_report.py \\
+  --work-dir \${ABI_WORK} --out-dir \${REPORTS_DIR} \\
+  --lib-name ${ABI_JOB_SOFTWARE_NAME} \\
+  --dest-branch ${DEST_BRANCH} --src-branch ${SRC_BRANCH} \\
+  --base-repo ${ABI_JOB_BASE_REPO} --base-commit \${BASE_COMMIT} \\
+  --src-repo ${SRC_REPO} --src-commit \${SOURCE_COMMIT} \\
+  --source-prefix /tmp/${ABI_JOB_SOFTWARE_NAME}
 echo '# END SECTION'
 
 if [ `expr length "${ABI_JOB_POSTCHECKER_HOOK} "` -gt 1 ]; then
@@ -235,8 +161,17 @@ DELIM
 OSRF_REPOS_TO_USE=${ABI_JOB_REPOS}
 DEPENDENCY_PKGS="${ABI_JOB_PKG_DEPENDENCIES} \
                   git \
-                  exuberant-ctags \
+                  abigail-tools \
+                  python3 \
                   ca-certificates"
 
 . ${SCRIPT_DIR}/lib/docker_generate_dockerfile.bash
 . ${SCRIPT_DIR}/lib/docker_run.bash
+
+# reports/verdict comes from abidiff_report.py. Exit 3 marks the build
+# UNSTABLE (unstableReturn of the job's shell step), anything else fails it.
+case "$(cat ${WORKSPACE}/reports/verdict 2>/dev/null)" in
+  compatible) ;;
+  incompatible) echo 'ABI checker: incompatible changes, see the API_ABI report'; exit 3 ;;
+  *) echo 'ABI checker: no verdict or checker error, see the API_ABI report'; exit 1 ;;
+esac
