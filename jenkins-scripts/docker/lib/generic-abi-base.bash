@@ -44,10 +44,20 @@ if [[ -z "${ABI_JOB_HEADER_PREFIX}" ]]; then
   eval ABI_JOB_HEADER_PREFIX="\$${ABI_JOB_SOFTWARE_NAME}-*"
 fi
 
-ABI_CXX_STANDARD=c++17
+# Lowest C++ standard used to parse headers. A branch whose installed .pc
+# files ask consumers for a newer one (-std=c++N) is parsed with that instead.
+ABI_MIN_CXX_STANDARD=c++17
 
 cat > build.sh << DELIM
 $(generate_buildsh_header)
+
+# Print the C++ standard (c++N) to parse the headers installed under the
+# prefix given as argument: the highest -std=c++N flag in its .pc files,
+# never lower than ${ABI_MIN_CXX_STANDARD}.
+installed_cxx_standard() {
+  local std=\$( { echo '-std=${ABI_MIN_CXX_STANDARD}'; find "\$1" -path '*/pkgconfig/*.pc' -exec grep -ho -- '-std=c++[0-9]*' {} + 2>/dev/null; } | sort -V | tail -n 1)
+  echo "\${std#-std=}"
+}
 
 if [ `expr length "${ABI_JOB_PRECHECKER_HOOK} "` -gt 1 ]; then
 echo '# BEGIN SECTION: running pre ABI hook'
@@ -100,6 +110,8 @@ cmake ${ABI_JOB_CMAKE_PARAMS} \\
 make -j${MAKE_JOBS}
 sudo make install
 DEST_DIR=\$(find /usr/local/destination_branch/include -name ${ABI_JOB_HEADER_PREFIX} -type d | sed -e 's:.*/include/::')
+DEST_CXX_STANDARD=\$(installed_cxx_standard /usr/local/destination_branch)
+echo "${DEST_BRANCH} was built with \${DEST_CXX_STANDARD}"
 echo '# END SECTION'
 
 echo '# BEGIN SECTION: compile and install branch: ${SRC_BRANCH} merged into ${DEST_BRANCH}'
@@ -120,6 +132,8 @@ cmake ${ABI_JOB_CMAKE_PARAMS} \\
 make -j${MAKE_JOBS}
 sudo make install
 SRC_DIR=\$(find /usr/local/source_branch/include -name ${ABI_JOB_HEADER_PREFIX} -type d | sed -e 's:.*/include/::')
+SRC_CXX_STANDARD=\$(installed_cxx_standard /usr/local/source_branch)
+echo "${SRC_BRANCH} merged into ${DEST_BRANCH} was built with \${SRC_CXX_STANDARD}"
 echo '# END SECTION'
 
 echo '# BEGIN SECTION: install the ABI checker'
@@ -158,7 +172,7 @@ cat >> pkg.xml << CURRENT_DELIM_LIBS
  </libs>
 
  <gcc_options>
-     -std=${ABI_CXX_STANDARD}
+     -std=\${DEST_CXX_STANDARD}
      ${ABI_JOB_EXTRA_GCC_OPTIONS}
  </gcc_options>
 CURRENT_DELIM_LIBS
@@ -189,7 +203,7 @@ cat >> devel.xml << DEVEL_DELIM_LIBS
  </libs>
 
  <gcc_options>
-     -std=${ABI_CXX_STANDARD}
+     -std=\${SRC_CXX_STANDARD}
      ${ABI_JOB_EXTRA_GCC_OPTIONS}
  </gcc_options>
 DEVEL_DELIM_LIBS
