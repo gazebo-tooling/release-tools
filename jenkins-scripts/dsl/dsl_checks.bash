@@ -79,10 +79,20 @@ fi
 # see https://github.com/gazebo-tooling/release-tools/pull/1144
 # For other jobs the use case is valid since pr can be enabled on all branches
 empty_branches_on_github_triggered=$(grep '<whiteListTargetBranches></whiteListTargetBranches>' \
-                                      -- {gz_,sdformat}*{-abichecker-,-pr_any-}*.xml || true)
+                                      -- {gz_,sdformat}*{-abichecker-,-pr_any-,-pr-c}*.xml || true)
 if [[ -n ${empty_branches_on_github_triggered} ]]; then
   echo "Unexpected whiteListTargetBranches without values. It will trigger all branches:"
   echo "${empty_branches_on_github_triggered}"
+  exit 1
+fi
+
+# osx_conda_noble_canary keeps gz-math only through its exclude.all list.
+# Remove this check with the canary, when osx_conda_noble enables pr
+mac_pr_jobs=$(ls -- *-pr-cnlmac.xml 2>/dev/null || true)
+if [[ ${mac_pr_jobs} != gz_math-pr-cnlmac.xml ]]; then
+  echo "Expected gz_math-pr-cnlmac.xml as the only macOS pull request job, found:"
+  echo "${mac_pr_jobs}"
+  echo "Update exclude.all of osx_conda_noble_canary in gz-collections.yaml"
   exit 1
 fi
 
