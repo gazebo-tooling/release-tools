@@ -44,17 +44,19 @@ if [[ -z "${ABI_JOB_HEADER_PREFIX}" ]]; then
   eval ABI_JOB_HEADER_PREFIX="\$${ABI_JOB_SOFTWARE_NAME}-*"
 fi
 
-# Used when an installed branch does not say which standard it was built with
-ABI_DEFAULT_CXX_STANDARD=c++17
+# Lowest C++ standard used to parse headers. A branch whose installed .pc
+# files ask consumers for a newer one (-std=c++N) is parsed with that instead.
+ABI_MIN_CXX_STANDARD=c++17
 
 cat > build.sh << DELIM
 $(generate_buildsh_header)
 
-# Print the C++ standard a branch was built with, read from the -std flag in
-# the pkg-config files it installed under the prefix given as argument.
+# Print the C++ standard (c++N) to parse the headers installed under the
+# prefix given as argument: the highest -std=c++N flag in its .pc files,
+# never lower than ${ABI_MIN_CXX_STANDARD}.
 installed_cxx_standard() {
-  local std=\$(find "\$1" -path '*/pkgconfig/*.pc' -exec grep -ho -- '-std=c++[0-9]*' {} + 2>/dev/null | sort -u | tail -n 1)
-  echo "\${std:-${ABI_DEFAULT_CXX_STANDARD}}" | sed -e 's:^-std=::'
+  local std=\$( { echo '-std=${ABI_MIN_CXX_STANDARD}'; find "\$1" -path '*/pkgconfig/*.pc' -exec grep -ho -- '-std=c++[0-9]*' {} + 2>/dev/null; } | sort -V | tail -n 1)
+  echo "\${std#-std=}"
 }
 
 if [ `expr length "${ABI_JOB_PRECHECKER_HOOK} "` -gt 1 ]; then
