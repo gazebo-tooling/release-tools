@@ -5,6 +5,8 @@
 # Layout per scenario (same contract as the job's work dir):
 #   <out>/<scenario>/{base,pr}.headers
 #   <out>/<scenario>/libmylib.so/{base.abi,pr.abi,abidiff.txt,abidiff.rc}
+# Flags only append to existing lines or add lines at the end of a file, so
+# the locations the tests check stay put.
 set -e
 OUT=${1:?output dir}
 export DEBIAN_FRONTEND=noninteractive
@@ -29,6 +31,25 @@ write_tree() {
   [[ $f == *" counter_long "* ]] && counter='API extern long counter;'
   [[ $f == *" additions "* ]] && extra='API int NewFunc(int x);
   API extern int added_var;'
+  local runner_extra='' shape_extra='' tail=''
+  [[ $f == *" shape_ctor "* ]] && shape_extra=' Shape(int x);'
+  [[ $f == *" runner_member "* ]] && runner_extra+=' int state;'
+  [[ $f == *" ctor_int "* ]] && runner_extra+=' Runner(int x);'
+  [[ $f == *" ctor_long "* ]] && runner_extra+=' Runner(long x);'
+  [[ $f == *" color"* ]] && tail='#include "mylib/color.hh"
+namespace mylib { int ColorValue(Color c) { return (int)c; } }'
+  if [[ $f == *" color"* ]]; then
+    local blue=''
+    [[ $f == *" color_blue "* ]] && blue=', Blue'
+    cat > $d/include/mylib/color.hh <<EOF
+#pragma once
+#include "mylib/mylib.hh"
+namespace mylib {
+  enum Color { Red, Green$blue };
+  API int ColorValue(Color c);
+}
+EOF
+  fi
   cat > $d/include/mylib/mylib.hh <<EOF
 #pragma once
 #define API __attribute__((visibility("default")))
@@ -38,7 +59,7 @@ namespace mylib {
   $extra
   class API Shape {
    public:
-    virtual ~Shape();
+    virtual ~Shape();$shape_extra
     $virt
   };
 }
@@ -70,11 +91,14 @@ EOF
   cat > $d/src/private.hh <<EOF
 #pragma once
 #include "mylib/mylib.hh"
-namespace mylib { class API Runner { public: int Step($step_t x); }; }
+namespace mylib { class API Runner { public: int Step($step_t x);$runner_extra }; }
 EOF
   local defs=''
   [[ $counter == *int* ]] && defs+='int counter = 1;'
   [[ $counter == *long* ]] && defs+='long counter = 1;'
+  [[ $f == *" ctor_int "* ]] && defs+=' Runner::Runner(int x) { (void)x; }'
+  [[ $f == *" ctor_long "* ]] && defs+=' Runner::Runner(long x) { (void)x; }'
+  [[ $f == *" shape_ctor "* ]] && defs+=' Shape::Shape(int x) { (void)x; }'
   [[ -n $extra ]] && defs+=' int NewFunc(int x) { return x; } int added_var = 2;'
   cat > $d/src/lib.cc <<EOF
 #include "mylib/mylib.hh"
@@ -91,6 +115,7 @@ namespace mylib {
   int ConfigA(const Config &c) { return c.a; }
   int Runner::Step($step_t x) { return (int)x; }
 }
+$tail
 EOF
 }
 
@@ -101,7 +126,9 @@ side() {
   local inst=/tmp/install/$side
   [ -e $inst ] && mv $inst "$(mktemp -d)/"
   mkdir -p $inst/include/mylib1/mylib $inst/lib
-  g++ -std=c++17 -O2 -g -fPIC -shared -fvisibility=hidden \
+  local g=-g
+  [[ " $* " == *" nodebug "* ]] && g=''
+  g++ -std=c++17 -O2 $g -fPIC -shared -fvisibility=hidden \
       -I/tmp/mylib/include -I/tmp/build/include -I/tmp/mylib/src \
       /tmp/mylib/src/lib.cc -o $inst/lib/libmylib.so
   cp -r /tmp/mylib/include/mylib/. /tmp/build/include/mylib/. $inst/include/mylib1/mylib/
@@ -110,12 +137,13 @@ side() {
   abidw --headers-dir $inst/include $inst/lib/libmylib.so > $OUT/$s/libmylib.so/$side.abi
 }
 
+# scenario <name> <base flags> <pr flags> [extra abidiff options]
 scenario() {
-  local s=$1 base_flags=$2 pr_flags=$3
+  local s=$1 base_flags=$2 pr_flags=$3 extra=$4
   side $s base $base_flags
   side $s pr $pr_flags
   local w=$OUT/$s/libmylib.so rc=0
-  abidiff --leaf-changes-only --impacted-interfaces --no-unreferenced-symbols \
+  abidiff --leaf-changes-only --impacted-interfaces --no-unreferenced-symbols $extra \
     $w/base.abi $w/pr.abi > $w/abidiff.txt || rc=$?
   echo $rc > $w/abidiff.rc
   echo "== $s rc=$rc"; cat $w/abidiff.txt
@@ -127,3 +155,11 @@ scenario additions    ""  "additions"
 scenario private_only ""  "private"
 scenario var_changed  ""  "counter_long"
 scenario breaks       ""  "add_long model config vtable private no_counter"
+# Real abidiff output for what the parser and the privacy rule got wrong once
+scenario enum_append    "color"          "color_blue"
+scenario private_member ""               "runner_member"
+scenario private_ctor   "ctor_int"       "ctor_long"
+scenario public_ctor_removed "shape_ctor" ""
+printf '[suppress_function]\n  name_regexp = .*NewFunc.*\n' > /tmp/supp.txt
+scenario added_filtered ""               "additions" "--suppressions /tmp/supp.txt"
+scenario no_debug_info  "nodebug additions" "nodebug"

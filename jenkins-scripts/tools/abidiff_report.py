@@ -33,15 +33,17 @@ COUNT_KEYS = ('functions_removed', 'functions_changed', 'functions_added',
               'types_changed')
 
 _FILTERED = r'(?: \(\d+ filtered out\))?'
+# '(N filtered out)' goes after the Removed and Changed counts, after the
+# word 'function'/'variable', and between the count and 'leaf type'
 _SUMMARY = re.compile(
     rf'^Removed/Changed/Added (functions|variables) summary: (\d+) Removed{_FILTERED}, '
-    rf'(\d+) Changed{_FILTERED}, (\d+) Added{_FILTERED} (?:function|variable)s?$')
-_SUMMARY_TYPES = re.compile(rf'^Changed leaf types summary: (\d+) leaf types? changed{_FILTERED}$')
+    rf'(\d+) Changed{_FILTERED}, (\d+) Added (?:function|variable)s?{_FILTERED}$')
+_SUMMARY_TYPES = re.compile(rf'^Changed leaf types summary: (\d+){_FILTERED} leaf types? changed$')
 _SUMMARY_LEAF = re.compile(r'^Leaf changes summary: ')
 _SECTION = re.compile(r'^\d+ (Removed|Added|Changed) (function|variable)s?:$')
 _SECTION_SUBTYPE = re.compile(r'^\d+ (function|variable)s? with some sub-type change:$')
 _TYPE_START = re.compile(r"^'(.*) at ([^:']+):(\d+):\d+' changed:$")
-_REMOVED_ADDED = re.compile(r"^  \[([DA])\] '(.*)'(?:\s+\{([^}]+)\})?$")
+_REMOVED_ADDED = re.compile(r"^  \[([DA])\] '(.*)'(?:\s+\{([^,}]+)(?:, aliases [^}]*)?\})?$")
 _CHANGED_FUNCTION = re.compile(r"^  \[C\] '(.*)'(?: at ([^:]+):(\d+):\d+)? has some sub-type changes:$")
 _CHANGED_VARIABLE = re.compile(r"^  \[C\] '(.*)' was changed to '(.*)'(?: at ([^:]+):(\d+):\d+)?:$")
 _IMPACTED = re.compile(r'^  (?:one|\d+) impacted interfaces?:$')
@@ -184,11 +186,16 @@ class AbiIndex:
     def __init__(self, path: Path):
         self.by_symbol: dict[str, Decl] = {}
         self.by_location: dict[tuple[str, int], list[Decl]] = {}
+        self.elf_functions = 0      # exported function symbols
+        self.debug_functions = 0    # function-decls tied to one of them
+        in_elf_functions = False
         names = []      # names of the enclosing namespaces/classes
         classes = []    # files of the enclosing classes
         stack = []      # per open element: (pushed a name, pushed a class)
         # A gz-sim dump is tens of MB: stream it, never build the whole tree
         for event, elem in ET.iterparse(path, events=('start', 'end')):
+            if elem.tag == 'elf-function-symbols':
+                in_elf_functions = event == 'start'
             if event == 'end':
                 pushed_name, pushed_class = stack.pop()
                 if pushed_name:
@@ -197,6 +204,10 @@ class AbiIndex:
                     classes.pop()
                 elem.clear()
                 continue
+            if in_elf_functions and elem.tag == 'elf-symbol':
+                self.elf_functions += 1
+            if elem.tag == 'function-decl' and elem.get('elf-symbol-id'):
+                self.debug_functions += 1
             name, filepath, line = elem.get('name'), elem.get('filepath'), elem.get('line')
             if elem.tag in _INDEXED_TAGS and name and filepath and line:
                 decl = Decl('::'.join(names + [name]), filepath, int(line),
@@ -282,11 +293,17 @@ def check_library(lib_dir: Path, base_tails: set[str], pr_tails: set[str]) -> Li
         return result('error', f'abidiff failed (exit {rc})', raw=raw)
     report = parse_leaf_report(raw)
     base, pr = AbiIndex(lib_dir / 'base.abi'), AbiIndex(lib_dir / 'pr.abi')
+    # Without debug info abidiff sees no declarations and, with
+    # --no-unreferenced-symbols, reports nothing at all
+    for side, index in (('base', base), ('PR', pr)):
+        if index.elf_functions and not index.debug_functions:
+            return result('error', f'no debug info in the {side} library (build with -g)',
+                          raw=raw)
     counted, private = [], []
     for entry in report.entries:
         decl = locate(entry, base, pr)
         tails = base_tails if entry.change == 'removed' else pr_tails
-        public = entry.kind == 'type' or is_public(decl, tails)
+        public = is_public(decl, tails)
         (counted if public else private).append((entry, decl))
     # abidiff says the ABI changed (bits 4/8) but nothing could be read
     if not report.understood or (rc & 12 and not report.entries):

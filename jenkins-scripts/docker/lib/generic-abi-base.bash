@@ -129,8 +129,10 @@ for lib in \$(find /usr/local/destination_branch/lib /usr/local/source_branch/li
     side=\${pair%%:*}
     prefix=/usr/local/\${pair#*:}
     if [[ -e \${prefix}/lib/\${lib} ]]; then
-      abidw --headers-dir \${prefix}/include \${prefix}/lib/\${lib} > \${w}/\${side}.abi 2> \${w}/\${side}.abidw.log \\
-        || echo "abidw failed on \${prefix}/lib/\${lib}" >> \${w}/abidw.failed
+      if ! abidw --headers-dir \${prefix}/include \${prefix}/lib/\${lib} > \${w}/\${side}.abi 2> \${w}/\${side}.abidw.log; then
+        echo "abidw failed on \${prefix}/lib/\${lib}" | tee -a \${w}/abidw.failed
+        tail -n 50 \${w}/\${side}.abidw.log
+      fi
     fi
   done
   if [[ -f \${w}/base.abi && -f \${w}/pr.abi && ! -f \${w}/abidw.failed ]]; then

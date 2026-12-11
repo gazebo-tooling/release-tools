@@ -82,6 +82,24 @@ class TestParseLeafReport(unittest.TestCase):
         self.assertEqual(set(report.counts.values()), {0})
         self.assertTrue(report.understood)
 
+    def test_parse_filtered_types(self):
+        # Real format: the note goes before 'leaf type changed'
+        report = ar.parse_leaf_report(leaf_text('enum_append'))
+        self.assertTrue(report.understood)
+        self.assertEqual((report.counts['types_changed'], report.entries), (0, []))
+
+    def test_parse_filtered_added(self):
+        # Real format: the note goes after 'Added function'
+        report = ar.parse_leaf_report(leaf_text('added_filtered'))
+        self.assertTrue(report.understood)
+        self.assertEqual((report.counts['functions_added'], report.counts['variables_added']),
+                         (0, 1))
+
+    def test_parse_symbol_aliases(self):
+        report = ar.parse_leaf_report(leaf_text('private_ctor'))
+        self.assertEqual([e.symbol for e in report.entries],
+                         ['_ZN5mylib6RunnerC2Ei', '_ZN5mylib6RunnerC2El'])
+
     def test_parse_filtered_suffix(self):
         text = ('Removed/Changed/Added functions summary: 0 Removed, 1 Changed (2 filtered out),'
                 ' 0 Added function\n\n'
@@ -217,6 +235,41 @@ class TestCheckLibrary(unittest.TestCase):
                      'method virtual double mylib::Shape::Perimeter() const',
                      'int mylib::counter', 'struct mylib::Model', 'struct mylib::Config'):
             self.assertIn(name, counted)
+
+    def test_enum_append(self):
+        self.assertEqual(check('enum_append').verdict, 'compatible')
+
+    def test_added_filtered(self):
+        result = check('added_filtered')
+        self.assertEqual(result.verdict, 'compatible')
+        self.assertEqual(names(result.counted), ['int mylib::added_var'])
+
+    def test_private_member(self):
+        # An exported class declared in a header nobody installs
+        result = check('private_member')
+        self.assertEqual(result.verdict, 'compatible')
+        self.assertEqual(names(result.private), ['class mylib::Runner'])
+
+    def test_private_ctor(self):
+        result = check('private_ctor')
+        self.assertEqual(result.verdict, 'compatible')
+        self.assertEqual(sorted(names(result.private)), [
+            'method mylib::Runner::Runner(int)', 'method mylib::Runner::Runner(long int)'])
+
+    def test_public_ctor_removed(self):
+        result = check('public_ctor_removed')
+        self.assertEqual(result.verdict, 'incompatible')
+        [(entry, decl)] = result.counted
+        self.assertEqual(entry.symbol, '_ZN5mylib5ShapeC2Ei')
+        # Constructor clones carry the .cc location; the class gives the header
+        self.assertEqual((decl.filepath, decl.line), ('/tmp/mylib/src/lib.cc', 8))
+        self.assertEqual(decl.scope_filepath, '/tmp/mylib/include/mylib/mylib.hh')
+
+    def test_no_debug_info(self):
+        # Without debug info abidiff hides the removed function and exits 0
+        result = check('no_debug_info')
+        self.assertEqual(result.verdict, 'error')
+        self.assertIn('no debug info', result.note)
 
     def test_abidw_failed(self):
         lib_dir = self.copy('same')

@@ -1,0 +1,131 @@
+<abi-corpus version='2.2' path='/tmp/install/pr/lib/libmylib.so' architecture='elf-amd-x86_64'>
+  <elf-needed>
+    <dependency name='libstdc++.so.6'/>
+  </elf-needed>
+  <elf-function-symbols>
+    <elf-symbol name='_ZN5mylib10ColorValueENS_5ColorE' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib10components10ModelValueERKNS0_5ModelE' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib3AddEii' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib5ShapeD0Ev' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib5ShapeD1Ev' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib5ShapeD2Ev' type='func-type' binding='global-binding' visibility='default-visibility' alias='_ZN5mylib5ShapeD1Ev' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib6Runner4StepEi' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib7ConfigAERKNS_6ConfigE' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZN5mylib7ModelIdERKNS_5ModelE' type='func-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZNK5mylib5Shape4AreaEv' type='func-type' binding='weak-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZNK5mylib5Shape9PerimeterEv' type='func-type' binding='weak-binding' visibility='default-visibility' is-defined='yes'/>
+  </elf-function-symbols>
+  <elf-variable-symbols>
+    <elf-symbol name='_ZN5mylib7counterE' size='4' type='object-type' binding='global-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZTIN5mylib5ShapeE' size='16' type='object-type' binding='weak-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZTSN5mylib5ShapeE' size='15' type='object-type' binding='weak-binding' visibility='default-visibility' is-defined='yes'/>
+    <elf-symbol name='_ZTVN5mylib5ShapeE' size='48' type='object-type' binding='weak-binding' visibility='default-visibility' is-defined='yes'/>
+  </elf-variable-symbols>
+  <abi-instr address-size='64' path='/tmp/mylib/src/lib.cc' comp-dir-path='/' language='LANG_C_plus_plus_14'>
+    <type-decl name='double' size-in-bits='64' id='type-id-1'/>
+    <type-decl name='int' size-in-bits='32' id='type-id-2'/>
+    <type-decl name='unnamed-enum-underlying-type-32' is-anonymous='yes' size-in-bits='32' alignment-in-bits='32' id='type-id-3'/>
+    <qualified-type-def type-id='type-id-4' const='yes' id='type-id-5'/>
+    <reference-type-def kind='lvalue' type-id='type-id-5' size-in-bits='64' id='type-id-6'/>
+    <qualified-type-def type-id='type-id-7' const='yes' id='type-id-8'/>
+    <reference-type-def kind='lvalue' type-id='type-id-8' size-in-bits='64' id='type-id-9'/>
+    <qualified-type-def type-id='type-id-10' const='yes' id='type-id-11'/>
+    <pointer-type-def type-id='type-id-11' size-in-bits='64' id='type-id-12'/>
+    <qualified-type-def type-id='type-id-13' const='yes' id='type-id-14'/>
+    <reference-type-def kind='lvalue' type-id='type-id-14' size-in-bits='64' id='type-id-15'/>
+    <pointer-type-def type-id='type-id-16' size-in-bits='64' id='type-id-17'/>
+    <pointer-type-def type-id='type-id-10' size-in-bits='64' id='type-id-18'/>
+    <namespace-decl name='mylib'>
+      <class-decl name='Runner' size-in-bits='8' visibility='default' filepath='/tmp/mylib/src/private.hh' line='3' column='1' id='type-id-16'>
+        <member-function access='public'>
+          <function-decl name='Step' mangled-name='_ZN5mylib6Runner4StepEi' filepath='/tmp/mylib/src/private.hh' line='3' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib6Runner4StepEi'>
+            <parameter type-id='type-id-17' is-artificial='yes'/>
+            <parameter type-id='type-id-2'/>
+            <return type-id='type-id-2'/>
+          </function-decl>
+        </member-function>
+      </class-decl>
+      <class-decl name='Shape' size-in-bits='64' visibility='default' filepath='/tmp/mylib/include/mylib/mylib.hh' line='7' column='1' id='type-id-10'>
+        <member-function access='public' destructor='yes' vtable-offset='-1'>
+          <function-decl name='~Shape' mangled-name='_ZN5mylib5ShapeD4Ev' filepath='/tmp/mylib/src/lib.cc' line='9' column='1' visibility='default' binding='global' size-in-bits='64'>
+            <parameter type-id='type-id-18' is-artificial='yes'/>
+            <parameter type-id='type-id-2' is-artificial='yes'/>
+            <return type-id='type-id-19'/>
+          </function-decl>
+        </member-function>
+        <member-function access='public' destructor='yes' vtable-offset='-1'>
+          <function-decl name='~Shape' mangled-name='_ZN5mylib5ShapeD0Ev' filepath='/tmp/mylib/src/lib.cc' line='9' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib5ShapeD0Ev'>
+            <parameter type-id='type-id-18' is-artificial='yes'/>
+            <parameter type-id='type-id-2' is-artificial='yes'/>
+            <return type-id='type-id-19'/>
+          </function-decl>
+        </member-function>
+        <member-function access='public' destructor='yes' vtable-offset='-1'>
+          <function-decl name='~Shape' mangled-name='_ZN5mylib5ShapeD2Ev' filepath='/tmp/mylib/src/lib.cc' line='9' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib5ShapeD2Ev'>
+            <parameter type-id='type-id-18' is-artificial='yes'/>
+            <parameter type-id='type-id-2' is-artificial='yes'/>
+            <return type-id='type-id-19'/>
+          </function-decl>
+        </member-function>
+        <member-function access='public' const='yes' vtable-offset='2'>
+          <function-decl name='Area' mangled-name='_ZNK5mylib5Shape4AreaEv' filepath='/tmp/mylib/include/mylib/mylib.hh' line='10' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZNK5mylib5Shape4AreaEv'>
+            <parameter type-id='type-id-12' is-artificial='yes'/>
+            <return type-id='type-id-1'/>
+          </function-decl>
+        </member-function>
+        <member-function access='public' const='yes' vtable-offset='3'>
+          <function-decl name='Perimeter' mangled-name='_ZNK5mylib5Shape9PerimeterEv' filepath='/tmp/mylib/include/mylib/mylib.hh' line='11' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZNK5mylib5Shape9PerimeterEv'>
+            <parameter type-id='type-id-12' is-artificial='yes'/>
+            <return type-id='type-id-1'/>
+          </function-decl>
+        </member-function>
+      </class-decl>
+      <enum-decl name='Color' filepath='/tmp/mylib/include/mylib/color.hh' line='4' column='1' id='type-id-20'>
+        <underlying-type type-id='type-id-3'/>
+        <enumerator name='Red' value='0'/>
+        <enumerator name='Green' value='1'/>
+        <enumerator name='Blue' value='2'/>
+      </enum-decl>
+      <class-decl name='Config' size-in-bits='32' is-struct='yes' visibility='default' filepath='/tmp/build/include/mylib/config.hh' line='4' column='1' id='type-id-4'>
+        <data-member access='public' layout-offset-in-bits='0'>
+          <var-decl name='a' type-id='type-id-2' visibility='default' filepath='/tmp/build/include/mylib/config.hh' line='4' column='1'/>
+        </data-member>
+      </class-decl>
+      <class-decl name='Model' size-in-bits='32' is-struct='yes' visibility='default' filepath='/tmp/mylib/include/mylib/Model.hh' line='4' column='1' id='type-id-7'>
+        <data-member access='public' layout-offset-in-bits='0'>
+          <var-decl name='id' type-id='type-id-2' visibility='default' filepath='/tmp/mylib/include/mylib/Model.hh' line='4' column='1'/>
+        </data-member>
+      </class-decl>
+      <namespace-decl name='components'>
+        <class-decl name='Model' size-in-bits='64' is-struct='yes' visibility='default' filepath='/tmp/mylib/include/mylib/components/Model.hh' line='4' column='1' id='type-id-13'>
+          <data-member access='public' layout-offset-in-bits='0'>
+            <var-decl name='v' type-id='type-id-1' visibility='default' filepath='/tmp/mylib/include/mylib/components/Model.hh' line='4' column='1'/>
+          </data-member>
+        </class-decl>
+        <function-decl name='ModelValue' mangled-name='_ZN5mylib10components10ModelValueERKNS0_5ModelE' filepath='/tmp/mylib/src/lib.cc' line='11' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib10components10ModelValueERKNS0_5ModelE'>
+          <parameter type-id='type-id-15' name='m' filepath='/tmp/mylib/src/lib.cc' line='11' column='1'/>
+          <return type-id='type-id-1'/>
+        </function-decl>
+      </namespace-decl>
+      <var-decl name='counter' type-id='type-id-2' mangled-name='_ZN5mylib7counterE' visibility='default' filepath='/tmp/mylib/include/mylib/mylib.hh' line='5' column='1' elf-symbol-id='_ZN5mylib7counterE'/>
+      <function-decl name='Add' mangled-name='_ZN5mylib3AddEii' filepath='/tmp/mylib/src/lib.cc' line='7' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib3AddEii'>
+        <parameter type-id='type-id-2' name='a' filepath='/tmp/mylib/src/lib.cc' line='7' column='1'/>
+        <parameter type-id='type-id-2' name='b' filepath='/tmp/mylib/src/lib.cc' line='7' column='1'/>
+        <return type-id='type-id-2'/>
+      </function-decl>
+      <function-decl name='ModelId' mangled-name='_ZN5mylib7ModelIdERKNS_5ModelE' filepath='/tmp/mylib/src/lib.cc' line='10' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib7ModelIdERKNS_5ModelE'>
+        <parameter type-id='type-id-9' name='m' filepath='/tmp/mylib/src/lib.cc' line='10' column='1'/>
+        <return type-id='type-id-2'/>
+      </function-decl>
+      <function-decl name='ConfigA' mangled-name='_ZN5mylib7ConfigAERKNS_6ConfigE' filepath='/tmp/mylib/src/lib.cc' line='12' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib7ConfigAERKNS_6ConfigE'>
+        <parameter type-id='type-id-6' name='c' filepath='/tmp/mylib/src/lib.cc' line='12' column='1'/>
+        <return type-id='type-id-2'/>
+      </function-decl>
+      <function-decl name='ColorValue' mangled-name='_ZN5mylib10ColorValueENS_5ColorE' filepath='/tmp/mylib/src/lib.cc' line='16' column='1' visibility='default' binding='global' size-in-bits='64' elf-symbol-id='_ZN5mylib10ColorValueENS_5ColorE'>
+        <parameter type-id='type-id-20' name='c' filepath='/tmp/mylib/src/lib.cc' line='16' column='1'/>
+        <return type-id='type-id-2'/>
+      </function-decl>
+    </namespace-decl>
+    <type-decl name='void' id='type-id-19'/>
+  </abi-instr>
+</abi-corpus>
