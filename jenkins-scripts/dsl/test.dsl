@@ -220,7 +220,7 @@ test_dummy_job.with {
 // TEST ONLY, never merge: libabigail ABI checker jobs (jrivero/abidiff_checker).
 // DEST_BRANCH, SRC_BRANCH and SRC_REPO default to the base branch itself:
 // pass them to compare a PR branch.
-def abidiff_test_quiet = { abi_job ->
+def abidiff_test_quiet = { abi_job, rtools_branch ->
   abi_job.with {
     configure { project ->
       (project / 'publishers').children().removeAll {
@@ -229,7 +229,7 @@ def abidiff_test_quiet = { abi_job ->
       }
       def params = project / 'properties' / 'hudson.model.ParametersDefinitionProperty' / 'parameterDefinitions'
       def rtools = params.children().find { (it / 'name').text() == 'RTOOLS_BRANCH' }
-      (rtools / 'defaultValue').setValue('jrivero/abidiff_checker_citest')
+      (rtools / 'defaultValue').setValue(rtools_branch)
     }
   }
 }
@@ -240,14 +240,18 @@ def abidiff_test_quiet = { abi_job ->
   [lib: 'gz-math', branch: 'gz-math7', distro: 'noble'],
   [lib: 'gz-sim', branch: 'gz-sim10', distro: 'resolute'],
   [lib: 'gz-math', branch: 'ign-math6', distro: 'jammy'],
+  // abidiff with the sccache container workspace (jrivero/abidiff_sccache_citest)
+  [lib: 'gz-math', branch: 'gz-math7', distro: 'noble', sccache: true],
+  [lib: 'gz-sim', branch: 'gz-sim8', distro: 'noble', sccache: true],
 ].each { t ->
-  def abi_job = job("_test_abidiff_${t.lib.replaceAll('-', '_')}-abichecker-${t.distro}-amd64")
+  def prefix = t.sccache ? '_test_abidiff_sccache_' : '_test_abidiff_'
+  def abi_job = job("${prefix}${t.lib.replaceAll('-', '_')}-abichecker-${t.distro}-amd64")
   OSRFLinuxABIGitHub.create(abi_job)
   OSRFGitHub.create(abi_job, "gazebosim/${t.lib}", t.branch, t.lib)
-  abidiff_test_quiet(abi_job)
+  abidiff_test_quiet(abi_job, t.sccache ? 'jrivero/abidiff_sccache_citest' : 'jrivero/abidiff_checker_citest')
   abi_job.with {
     steps {
-      shell((['#!/bin/bash -xe', ''] + (t.extra ?: []) + [
+      shell((['#!/bin/bash -xe', ''] + (t.extra ?: []) + (t.sccache ? ['export SCCACHE_MODE=abi'] : []) + [
         "export DISTRO=${t.distro}",
         'export ARCH=amd64',
         "export DEST_BRANCH=\${DEST_BRANCH:-${t.branch}}",
