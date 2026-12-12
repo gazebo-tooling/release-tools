@@ -100,7 +100,7 @@ class ReportContext:
     base_commit: str
     src_repo: str
     src_commit: str
-    source_prefix: str      # where the job builds from, /tmp/<lib>
+    source_prefixes: list[str]  # where the job may build from: /tmp/<lib>, the workspace
 
 
 def _loc(file, line):
@@ -327,11 +327,12 @@ def _github(repo: str) -> str | None:
     return f'https://github.com/{m.group(1)}/{m.group(2)}' if m else None
 
 
-def source_link(decl: Decl, repo: str, commit: str, source_prefix: str) -> tuple[str, str | None]:
+def source_link(decl: Decl, repo: str, commit: str,
+                source_prefixes: list[str]) -> tuple[str, str | None]:
     """Text 'path:line' for a declaration, and its GitHub URL when there is one."""
-    prefix = source_prefix.rstrip('/') + '/'
     path = decl.filepath or ''
-    rel = path[len(prefix):] if path.startswith(prefix) else None
+    prefixes = (prefix.rstrip('/') + '/' for prefix in source_prefixes)
+    rel = next((path[len(prefix):] for prefix in prefixes if path.startswith(prefix)), None)
     shown = f'{rel or path}:{decl.line}'
     url = _github(repo)
     if rel is None or url is None:
@@ -348,7 +349,7 @@ def _location(entry: Entry, decl: Decl | None, ctx: ReportContext) -> str:
         return _e(f'{entry.loc[0]}:{entry.loc[1]}') if entry.loc else ''
     on_base = entry.change == 'removed'
     shown, url = source_link(decl, ctx.base_repo if on_base else ctx.src_repo,
-                             ctx.base_commit if on_base else ctx.src_commit, ctx.source_prefix)
+                             ctx.base_commit if on_base else ctx.src_commit, ctx.source_prefixes)
     return f'<a href="{_e(url)}">{_e(shown)}</a>' if url else _e(shown)
 
 
@@ -433,8 +434,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     for flag in ('work-dir', 'out-dir', 'lib-name', 'dest-branch', 'src-branch', 'base-repo',
-                 'base-commit', 'src-repo', 'src-commit', 'source-prefix'):
+                 'base-commit', 'src-repo', 'src-commit'):
         parser.add_argument(f'--{flag}', required=True)
+    parser.add_argument('--source-prefix', required=True, action='append',
+                        help='a directory the sources were built in; may be repeated')
     args = parser.parse_args(argv)
     ctx = ReportContext(args.lib_name, args.dest_branch, args.src_branch, args.base_repo,
                         args.base_commit, args.src_repo, args.src_commit, args.source_prefix)
