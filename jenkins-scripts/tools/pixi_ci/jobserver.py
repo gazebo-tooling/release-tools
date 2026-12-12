@@ -13,13 +13,15 @@ import os
 from .runner import CIError
 
 
-def makeflags(jobs, name):
-    """MAKEFLAGS for colcon and ninja.
+def makeflags(name):
+    """MAKEFLAGS for colcon and ninja: join the jobserver `name`.
 
-    The -j keeps colcon-cmake from passing -jN -lN to ninja: an explicit -j
-    makes ninja ignore the jobserver.
+    Ninja reads only the --jobserver-auth word. The bare -j is for
+    colcon-cmake: without a -j in MAKEFLAGS it puts -jN -lN on the command
+    line of each ninja, and a -j there makes ninja ignore the jobserver.
+    Cargo writes the same form.
     """
-    return f"-j{jobs} --jobserver-auth={name}"
+    return f"-j --jobserver-auth={name}"
 
 
 def tokens_for(slots):

@@ -334,7 +334,7 @@ def test_ninja_builds_share_one_jobserver(tmp_path, monkeypatch, capsys):
         assert "CMAKE_GENERATOR_PLATFORM" not in build.env
         assert "CMAKE_GENERATOR_TOOLSET" not in build.env
         # an explicit -j would make ninja ignore the jobserver
-        assert build.env["MAKEFLAGS"] == "-j4 --jobserver-auth=pixi_ci_jobserver_42"
+        assert build.env["MAKEFLAGS"] == "-j --jobserver-auth=pixi_ci_jobserver_42"
         assert all(name not in build.env for name in MSBUILD_PARALLEL)
     # quiet dependencies: /w after the /W2 of gz-cmake, default flags kept
     assert "-DCMAKE_CXX_FLAGS=-w" not in deps.args
@@ -377,7 +377,7 @@ def test_max_pool_sizes_the_jobserver(tmp_path, monkeypatch):
     assert code == 0
     assert events == [("open", 1), ("close", 1)]
     for build in find(calls, "colcon", "build"):
-        assert build.env["MAKEFLAGS"] == "-j2 --jobserver-auth=pixi_ci_jobserver_42"
+        assert build.env["MAKEFLAGS"] == "-j --jobserver-auth=pixi_ci_jobserver_42"
 
 
 def test_pixi_env_that_sets_ninja_builds_with_ninja(tmp_path, monkeypatch,

@@ -125,7 +125,7 @@ class WindowsPlatform:
             print(f"ninja: jobserver {name}: up to {slots} jobs for one "
                   "package, one more for each other package building at "
                   "the same time", flush=True)
-            flags = jobserver.makeflags(slots, name)
+            flags = jobserver.makeflags(name)
             yield colcon.BuildSetup(dict(deps_env, MAKEFLAGS=flags),
                                     dict(env, MAKEFLAGS=flags), **ninja_args)
 

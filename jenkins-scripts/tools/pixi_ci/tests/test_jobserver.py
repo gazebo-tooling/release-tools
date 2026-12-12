@@ -12,8 +12,8 @@ COLCON_CMAKE_JOBS = (r'(?:^|\s)(-?(?:j|l)(?:\s*[0-9]+|\s|$))'
 
 
 def test_makeflags_name_the_semaphore_after_a_job_count():
-    flags = jobserver.makeflags(5, "pixi_ci_jobserver_7")
-    assert flags == "-j5 --jobserver-auth=pixi_ci_jobserver_7"
+    flags = jobserver.makeflags("pixi_ci_jobserver_7")
+    assert flags == "-j --jobserver-auth=pixi_ci_jobserver_7"
     assert re.findall(COLCON_CMAKE_JOBS, flags)
     # ninja reads the last --jobserver-auth= word; a value that is neither
     # R,W nor fifo:PATH is a Windows semaphore name

@@ -84,12 +84,13 @@ needs neither `/MP` nor `/m`. colcon still builds several packages at the
 same time, each with its own ninja. To cap the jobs of all of them together
 the driver creates a jobserver, a named semaphore with
 `MAX_POOL - 1` tokens (`NUMBER_OF_PROCESSORS - 1` by default), and names it
-in `MAKEFLAGS` (`-jN --jobserver-auth=NAME`). Each
+in `MAKEFLAGS` (`-j --jobserver-auth=NAME`). Each
 ninja runs one job without a token, so one package alone builds with
 `MAX_POOL` jobs and each other package building at the same time adds one:
-at most `MAX_POOL - 1 + MAX_WORKERS` jobs, 7 on a 4-CPU agent. The `-j` in
-`MAKEFLAGS` must be there: without it colcon-cmake passes `-jN -lN` to each
-ninja, and an explicit `-j` makes ninja ignore the jobserver. Ninja reports `Jobserver mode detected` when it uses it. Link steps
+at most `MAX_POOL - 1 + MAX_WORKERS` jobs, 7 on a 4-CPU agent. Ninja reads only
+the `--jobserver-auth` word. The bare `-j` is for colcon-cmake: without a
+`-j` in `MAKEFLAGS` it puts `-jN -lN` on the command line of each ninja, and
+a `-j` there makes ninja ignore the jobserver. Ninja reports `Jobserver mode detected` when it uses it. Link steps
 take tokens too. When the job sets `CMAKE_BUILD_PARALLEL_LEVEL`, CMake passes
 it to every ninja as `-jN` and ninja ignores the jobserver.
 
