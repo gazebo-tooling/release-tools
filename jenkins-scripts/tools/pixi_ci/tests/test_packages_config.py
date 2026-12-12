@@ -1,3 +1,4 @@
+import os
 import shutil
 from pathlib import Path
 
@@ -61,16 +62,25 @@ def test_defaults(job_env, tmp_path):
     assert cfg.gazebodistro_branch == "master"
     assert cfg.pixi_exe == program_data / "pixi" / "pixi.exe"
     assert cfg.project_path == program_data / "pixi" / "project"
-    assert cfg.make_jobs >= 1
+    assert cfg.max_workers == (os.cpu_count() or 1)
+    assert cfg.max_pool is None
+
+
+def test_make_jobs_of_the_agents_is_ignored(job_env, tmp_path):
+    cfg = config(dict(job_env, MAKE_JOBS="5"), tmp_path)
+    assert cfg.max_workers == (os.cpu_count() or 1)
+    assert cfg.max_pool is None
 
 
 def test_variables_override_the_table(job_env, tmp_path):
-    cfg = config(dict(job_env, GPU_SUPPORT_NEEDED="false", MAKE_JOBS="6",
+    cfg = config(dict(job_env, GPU_SUPPORT_NEEDED="false", MAX_WORKERS="6",
+                      MAX_POOL="2",
                       COLCON_PACKAGE_EXTRA_CMAKE_ARGS='"-DA=1" -DB=2',
                       CONDA_ENV_NAME="legacy", BUILD_TYPE="Debug",
                       ghprbSourceBranch="ci_matching_branch/foo"), tmp_path)
     assert cfg.gpu_needed is False
-    assert cfg.make_jobs == 6
+    assert cfg.max_workers == 6
+    assert cfg.max_pool == 2
     assert cfg.extra_cmake_args == ("-DA=1", "-DB=2")
     assert cfg.conda_env_name == "legacy"
     assert cfg.build_type == "Debug"
@@ -95,8 +105,8 @@ def test_enable_tests_accepts_any_case(job_env, tmp_path):
 @pytest.mark.parametrize("variables, message", [
     ({"WORKSPACE": None}, "WORKSPACE is not set"),
     ({"VCS_DIRECTORY": "gz-math"}, "VCS_DIRECTORY points to"),
-    ({"MAKE_JOBS": "auto"}, "MAKE_JOBS must be a positive integer"),
-    ({"MAKE_JOBS": "0"}, "MAKE_JOBS must be a positive integer"),
+    ({"MAX_WORKERS": "auto"}, "MAX_WORKERS must be a positive integer"),
+    ({"MAX_POOL": "0"}, "MAX_POOL must be a positive integer"),
     ({"CONDA_ENV_NAME": "noble_lik"}, "CONDA_ENV_NAME=noble_lik is not in"),
 ])
 def test_bad_job_variables_fail_with_their_name(job_env, tmp_path, variables,

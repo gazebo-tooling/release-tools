@@ -22,7 +22,7 @@ def build(runner, cfg, package, setup):
     """Dependencies without tests, then the package with tests, in the
     environments of setup, a BuildSetup."""
     common = ["build", "--build-base", "build", "--install-base", "install",
-              "--parallel-workers", str(cfg.make_jobs)]
+              "--parallel-workers", str(cfg.max_workers)]
     # The leading space is what today's .bat passes; colcon needs it for
     # values starting with a dash only, kept for parity
     build_type = (["--cmake-args", f" -DCMAKE_BUILD_TYPE={cfg.build_type}"]

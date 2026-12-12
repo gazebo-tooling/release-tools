@@ -41,13 +41,17 @@ is *set* when it is defined and not empty, as in `cmd`.
 | `GAZEBODISTRO_FILE` | gazebodistro file | `<VCS_DIRECTORY><major>.yaml` |
 | `GAZEBODISTRO_BRANCH` | gazebodistro branch | `master` |
 | `ghprbSourceBranch` | PR branch: a `ci_matching_branch/*` name checks out the same gazebodistro branch | unset |
-| `MAKE_JOBS` | colcon `--parallel-workers` and `MAKEFLAGS=-j` | number of CPUs |
+| `MAX_WORKERS` | colcon `--parallel-workers`, packages built at the same time | number of CPUs, colcon's default |
+| `MAX_POOL` | Ninja only: jobs in the jobserver pool; see [Ninja](#ninja) | `NUMBER_OF_PROCESSORS` |
 | `CMAKE_GENERATOR` | `Ninja`, or a Visual Studio generator such as `Visual Studio 16 2019`; see [Ninja](#ninja) | the one of the pixi env: Ninja when it sets `CMAKE_GENERATOR` in `[activation.env]`, otherwise Visual Studio |
 | `CMAKE_BUILD_PARALLEL_LEVEL` | Visual Studio: MSBuild `/m:N`, projects built at the same time; applies to the dependencies only when the job sets it. Ninja: `-jN` for every package, instead of the jobserver | Visual Studio: `NUMBER_OF_PROCESSORS` for the library under test. Ninja: unset |
 | `GPU_SUPPORT_NEEDED` | `true`: fail unless `dxdiag` reports an NVIDIA GPU | `requirements.nvidia_gpu` in `gz-collections.yaml` |
 | `REUSE_PIXI_INSTALLATION` | when set (any value), reuse the installed pixi env | unset |
 | `PIXI_TMP` | pixi executable | `%PROGRAMDATA%\pixi\pixi.exe` |
 | `PIXI_PROJECT_PATH` | pixi project with the Gazebo env | `%PROGRAMDATA%\pixi\project` |
+
+`MAKE_JOBS` is not read: the Windows agents set it to 5 or 8 for every job,
+more than their 4 CPUs.
 
 The log starts with a `pixi_ci configuration` section listing the effective
 values and the variables that were set.
@@ -79,11 +83,13 @@ Ninja compiles the files of every target of a package in parallel, so it
 needs neither `/MP` nor `/m`. colcon still builds several packages at the
 same time, each with its own ninja. To cap the jobs of all of them together
 the driver creates a jobserver, a named semaphore with
-`NUMBER_OF_PROCESSORS - 1` tokens, and names it in `MAKEFLAGS`
-(`-jN --jobserver-auth=NAME`). Each
+`MAX_POOL - 1` tokens (`NUMBER_OF_PROCESSORS - 1` by default), and names it
+in `MAKEFLAGS` (`-jN --jobserver-auth=NAME`). Each
 ninja runs one job without a token, so one package alone builds with
-`NUMBER_OF_PROCESSORS` jobs and each other package building at the same time
-adds one. Ninja reports `Jobserver mode detected` when it uses it. Link steps
+`MAX_POOL` jobs and each other package building at the same time adds one:
+at most `MAX_POOL - 1 + MAX_WORKERS` jobs, 7 on a 4-CPU agent. The `-j` in
+`MAKEFLAGS` must be there: without it colcon-cmake passes `-jN -lN` to each
+ninja, and an explicit `-j` makes ninja ignore the jobserver. Ninja reports `Jobserver mode detected` when it uses it. Link steps
 take tokens too. When the job sets `CMAKE_BUILD_PARALLEL_LEVEL`, CMake passes
 it to every ninja as `-jN` and ninja ignores the jobserver.
 

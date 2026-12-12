@@ -93,8 +93,13 @@ class WindowsPlatform:
     def _ninja_setup(self, env, cfg):
         """Ninja builds every target of a package in parallel, file by file,
         so no /MP and no /m. The cap on the jobs of all the ninja processes
-        together is a jobserver, unless the job sets CMAKE_BUILD_PARALLEL_LEVEL,
-        which CMake passes to every ninja as -jN.
+        together is a jobserver of MAX_POOL jobs, NUMBER_OF_PROCESSORS by
+        default, unless the job sets CMAKE_BUILD_PARALLEL_LEVEL, which CMake
+        passes to every ninja as -jN.
+
+        Both ways need a -j in MAKEFLAGS: without one colcon-cmake passes
+        -jN -lN (N = os.cpu_count()) to each ninja, after CMake's -jN, and an
+        explicit -j makes ninja ignore the jobserver.
         """
         env = dict(env, CMAKE_GENERATOR="Ninja")
         # Set by the vs2019 activation; Ninja accepts no platform or toolset
@@ -111,14 +116,16 @@ class WindowsPlatform:
             print("ninja: -j" + env["CMAKE_BUILD_PARALLEL_LEVEL"] +
                   " for every package (CMAKE_BUILD_PARALLEL_LEVEL)",
                   flush=True)
-            yield colcon.BuildSetup(deps_env, env, **ninja_args)
+            flags = "-j" + env["CMAKE_BUILD_PARALLEL_LEVEL"]
+            yield colcon.BuildSetup(dict(deps_env, MAKEFLAGS=flags),
+                                    dict(env, MAKEFLAGS=flags), **ninja_args)
             return
-        slots = int(self._cpus(env))
+        slots = cfg.max_pool or int(self._cpus(env))
         with jobserver.windows_semaphore(jobserver.tokens_for(slots)) as name:
             print(f"ninja: jobserver {name}: up to {slots} jobs for one "
                   "package, one more for each other package building at "
                   "the same time", flush=True)
-            flags = jobserver.makeflags(cfg.make_jobs, name)
+            flags = jobserver.makeflags(slots, name)
             yield colcon.BuildSetup(dict(deps_env, MAKEFLAGS=flags),
                                     dict(env, MAKEFLAGS=flags), **ninja_args)
 

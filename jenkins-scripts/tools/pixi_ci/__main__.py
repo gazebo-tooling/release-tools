@@ -37,7 +37,6 @@ def run_job(cfg, platform, runner, base_env):
     workspace.copy_sources_under_test(cfg, platform)
     package = workspace.find_package(runner, cfg, major, env)
 
-    env = dict(env, MAKEFLAGS=f"-j{cfg.make_jobs}")
     with section(f"compiling {cfg.vcs_directory}"), \
             platform.build_setup(env, cfg) as setup:
         colcon.build(runner, cfg, package, setup)

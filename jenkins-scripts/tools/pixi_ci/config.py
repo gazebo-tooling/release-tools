@@ -48,7 +48,8 @@ class JobConfig:
     gazebodistro_file: str | None
     gazebodistro_branch: str
     pr_source_branch: str | None
-    make_jobs: int
+    max_workers: int        # colcon --parallel-workers
+    max_pool: int | None    # jobs of the Ninja jobserver; None: the CPUs
     cmake_generator: str | None   # None: the one of the pixi env
     gpu_needed: bool
     reuse_pixi: bool
@@ -98,7 +99,10 @@ class JobConfig:
             raise CIError(f"VCS_DIRECTORY points to {workspace / vcs_directory}"
                           " but it does not exist")
         extra = get("COLCON_PACKAGE_EXTRA_CMAKE_ARGS")
-        jobs = get("MAKE_JOBS")
+        # MAKE_JOBS is not read: the Windows agents set it to 5 or 8 for
+        # every job, more than their 4 CPUs
+        workers = get("MAX_WORKERS")
+        pool = get("MAX_POOL")
         generator = get("CMAKE_GENERATOR")
         if generator is not None and not generator.startswith(GENERATORS):
             raise CIError(f"CMAKE_GENERATOR={generator} is not supported: "
@@ -126,8 +130,10 @@ class JobConfig:
             gazebodistro_file=get("GAZEBODISTRO_FILE"),
             gazebodistro_branch=get("GAZEBODISTRO_BRANCH") or "master",
             pr_source_branch=get("ghprbSourceBranch"),
-            make_jobs=(_positive_int(jobs, "MAKE_JOBS") if jobs is not None
-                       else os.cpu_count() or 1),
+            max_workers=(_positive_int(workers, "MAX_WORKERS")
+                         if workers is not None else os.cpu_count() or 1),
+            max_pool=(_positive_int(pool, "MAX_POOL") if pool is not None
+                      else None),
             cmake_generator=generator,
             gpu_needed=flag("GPU_SUPPORT_NEEDED", package.gpu),
             reuse_pixi=get("REUSE_PIXI_INSTALLATION") is not None,

@@ -138,7 +138,9 @@ def make_job(tmp_path, library="gz-math", major="9",
     environ = {"WORKSPACE": str(tmp_path / "workspace"),
                "PROGRAMDATA": str(tmp_path / "ProgramData"),
                "PATH": r"C:\Windows\system32",
-               "MAKE_JOBS": "4"}
+               # what the Windows agents set; pixi_ci ignores it
+               "MAKE_JOBS": "5",
+               "MAX_WORKERS": "4"}
     return Job(tmp_path, library, major, tuple(colcon_names), environ, **kwargs)
 
 
@@ -254,7 +256,8 @@ def test_build_env_is_the_activated_one(tmp_path):
     assert build_env["QT_QPA_PLATFORM_PLUGIN_PATH"] == PREFIX + r"\Library\plugins"
     assert build_env["OGRE_RESOURCE_PATH"] == PREFIX + r"\Library\bin"
     assert build_env["OGRE2_RESOURCE_PATH"] == PREFIX + r"\Library\bin\OGRE-Next"
-    assert build_env["MAKEFLAGS"] == "-j4"
+    # colcon-cmake passes no -j to Visual Studio generators
+    assert "MAKEFLAGS" not in build_env
     assert all("PYTHONPATH" not in c.env for c in calls)
     # helper scripts and pixi run in the job environment, not the activated one
     assert all("CONDA_PREFIX" not in c.env for c in calls
@@ -342,7 +345,7 @@ def test_ninja_builds_share_one_jobserver(tmp_path, monkeypatch, capsys):
     assert [e for e in events if e != "list"] == [
         ("open", 3), "build", "build", ("close", 3), "test", "test-result"]
     test = find(calls, "colcon", "test")[0]
-    assert test.env["MAKEFLAGS"] == "-j4"
+    assert "MAKEFLAGS" not in test.env
     assert "ninja: jobserver pixi_ci_jobserver_42: up to 4 jobs" in \
         capsys.readouterr().out
 
@@ -361,7 +364,20 @@ def test_ninja_with_a_job_parallel_level_uses_it_in_every_build(tmp_path,
     for build in (deps, package):
         assert " -GNinja" in build.args
         assert build.env["CMAKE_BUILD_PARALLEL_LEVEL"] == "6"
-        assert build.env["MAKEFLAGS"] == "-j4"
+        assert build.env["MAKEFLAGS"] == "-j6"
+
+
+def test_max_pool_sizes_the_jobserver(tmp_path, monkeypatch):
+    events = []
+    monkeypatch.setattr("pixi_ci.jobserver.windows_semaphore",
+                        FakeSemaphore(events))
+    job = make_job(tmp_path)
+    code, calls = job.run(CMAKE_GENERATOR="Ninja", NUMBER_OF_PROCESSORS="4",
+                          MAX_POOL="2")
+    assert code == 0
+    assert events == [("open", 1), ("close", 1)]
+    for build in find(calls, "colcon", "build"):
+        assert build.env["MAKEFLAGS"] == "-j2 --jobserver-auth=pixi_ci_jobserver_42"
 
 
 def test_pixi_env_that_sets_ninja_builds_with_ninja(tmp_path, monkeypatch,
