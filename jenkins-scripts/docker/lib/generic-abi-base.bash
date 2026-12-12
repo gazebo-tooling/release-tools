@@ -143,14 +143,16 @@ for lib in \$(find /usr/local/destination_branch/lib /usr/local/source_branch/li
   fi
 done
 # Writes reports/compat_report.html and reports/verdict, overwriting the
-# previous run's
+# previous run's. Source links need the build path in the debug info: today
+# /tmp/<lib>; the workspace checkout once the compiler cache builds there
 python3 $WORKSPACE/scripts/jenkins-scripts/tools/abidiff_report.py \\
   --work-dir \${ABI_WORK} --out-dir \${REPORTS_DIR} \\
   --lib-name ${ABI_JOB_SOFTWARE_NAME} \\
   --dest-branch ${DEST_BRANCH} --src-branch ${SRC_BRANCH} \\
   --base-repo ${ABI_JOB_BASE_REPO} --base-commit \${BASE_COMMIT} \\
   --src-repo ${SRC_REPO} --src-commit \${SOURCE_COMMIT} \\
-  --source-prefix /tmp/${ABI_JOB_SOFTWARE_NAME}
+  --source-prefix /tmp/${ABI_JOB_SOFTWARE_NAME} \\
+  --source-prefix $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 echo '# END SECTION'
 
 if [ `expr length "${ABI_JOB_POSTCHECKER_HOOK} "` -gt 1 ]; then

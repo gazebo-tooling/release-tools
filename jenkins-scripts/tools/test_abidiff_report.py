@@ -333,26 +333,35 @@ class TestSourceLink(unittest.TestCase):
     MODEL = ar.Decl('mylib::Model', '/tmp/mylib/include/mylib/Model.hh', 4, None)
 
     def test_source_link_github(self):
-        self.assertEqual(ar.source_link(self.MODEL, REPO, 'abc123', '/tmp/mylib'), (
+        self.assertEqual(ar.source_link(self.MODEL, REPO, 'abc123', ['/tmp/mylib']), (
             'include/mylib/Model.hh:4',
             'https://github.com/gazebosim/mylib/blob/abc123/include/mylib/Model.hh#L4'))
         self.assertEqual(
-            ar.source_link(self.MODEL, 'https://github.com/someone/mylib', 'abc123', '/tmp/mylib'),
+            ar.source_link(self.MODEL, 'https://github.com/someone/mylib', 'abc123', ['/tmp/mylib']),
             ('include/mylib/Model.hh:4',
              'https://github.com/someone/mylib/blob/abc123/include/mylib/Model.hh#L4'))
 
     def test_source_link_no_link(self):
         self.assertEqual(
-            ar.source_link(self.MODEL, 'git@github.com:someone/mylib.git', 'abc123', '/tmp/mylib'),
+            ar.source_link(self.MODEL, 'git@github.com:someone/mylib.git', 'abc123', ['/tmp/mylib']),
             ('include/mylib/Model.hh:4', None))
         self.assertIsNone(
-            ar.source_link(self.MODEL, 'https://gitlab.com/x/mylib.git', 'abc123', '/tmp/mylib')[1])
+            ar.source_link(self.MODEL, 'https://gitlab.com/x/mylib.git', 'abc123', ['/tmp/mylib'])[1])
         config = ar.Decl('mylib::Config', '/tmp/build/include/mylib/config.hh', 4, None)
-        self.assertEqual(ar.source_link(config, REPO, 'abc123', '/tmp/mylib'),
+        self.assertEqual(ar.source_link(config, REPO, 'abc123', ['/tmp/mylib']),
                          ('/tmp/build/include/mylib/config.hh:4', None))
         other = ar.Decl('x', '/tmp/mylib_other/x.hh', 2, None)
-        self.assertEqual(ar.source_link(other, REPO, 'abc123', '/tmp/mylib'),
+        self.assertEqual(ar.source_link(other, REPO, 'abc123', ['/tmp/mylib']),
                          ('/tmp/mylib_other/x.hh:2', None))
+
+    def test_source_link_any_prefix(self):
+        # The build moves to the container workspace with the compiler cache
+        ws = ar.Decl('mylib::Model', '/home/jenkins/ws/mylib/include/mylib/Model.hh', 4, None)
+        for decl in (self.MODEL, ws):
+            self.assertEqual(
+                ar.source_link(decl, REPO, 'abc123', ['/tmp/mylib', '/home/jenkins/ws/mylib']),
+                ('include/mylib/Model.hh:4',
+                 'https://github.com/gazebosim/mylib/blob/abc123/include/mylib/Model.hh#L4'))
 
 
 class TestRender(unittest.TestCase):
@@ -363,7 +372,7 @@ class TestRender(unittest.TestCase):
         entry = ar.Entry('function', 'removed', name, '_ZN2gz4mathlsERSoRKNS0_7Vector3IdEE', None)
         result = ar.LibResult('libgz-math8.so', 'incompatible', '', [(entry, None)], [], name)
         ctx = ar.ReportContext('gz-math', 'gz-math8', 'feature', REPO, 'base111', REPO, 'pr222',
-                               '/tmp/gz-math')
+                               ['/tmp/gz-math'])
         html = ar.render_html([result], ctx)
         self.assertIn('operator&lt;&lt;', html)
         self.assertIn('Vector3&lt;double&gt;', html)
@@ -380,13 +389,16 @@ class TestMain(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.tmp)
 
-    def run_main(self, scenario=None):
+    def run_main(self, scenario=None, prefixes=('/tmp/mylib',)):
         if scenario:
             shutil.copytree(DATA / scenario, self.work)
-        rc = ar.main(['--work-dir', str(self.work), '--out-dir', str(self.out),
-                      '--lib-name', 'mylib', '--dest-branch', 'mylib1', '--src-branch', 'feature',
-                      '--base-repo', REPO, '--base-commit', 'base111',
-                      '--src-repo', REPO, '--src-commit', 'pr222', '--source-prefix', '/tmp/mylib'])
+        args = ['--work-dir', str(self.work), '--out-dir', str(self.out),
+                '--lib-name', 'mylib', '--dest-branch', 'mylib1', '--src-branch', 'feature',
+                '--base-repo', REPO, '--base-commit', 'base111',
+                '--src-repo', REPO, '--src-commit', 'pr222']
+        for prefix in prefixes:
+            args += ['--source-prefix', prefix]
+        rc = ar.main(args)
         self.assertEqual(rc, 0)
         return ((self.out / 'verdict').read_text(),
                 (self.out / 'compat_report.html').read_text())
@@ -404,6 +416,11 @@ class TestMain(unittest.TestCase):
         self.assertIn('Private exported symbols (not counted): 2', html)
         self.assertIn('mylib::Runner::Step', html)
         self.assertIn('Full abidiff output', html)
+
+    def test_main_source_prefixes(self):
+        # Every --source-prefix counts, not only the last one
+        html = self.run_main('breaks', ('/tmp/mylib', '/home/jenkins/ws/mylib'))[1]
+        self.assertIn('https://github.com/gazebosim/mylib/blob/pr222/include/mylib/Model.hh#L4', html)
 
     def test_main_compatible(self):
         self.assertEqual(self.run_main('additions')[0], 'compatible\n')
