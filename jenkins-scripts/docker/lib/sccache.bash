@@ -24,12 +24,20 @@
 # The local backend of sccache supports one server per cache directory, and
 # each build container runs its own server: this needs agents with a single
 # executor.
+#
+# Every job with a cache sees its workspace at the same path inside the build
+# container, SCCACHE_CONTAINER_WORKSPACE, and compiles with the same paths.
+# sccache hashes them as they are: a hit is the same compile, with the paths
+# of the job that uses it. No SCCACHE_BASEDIRS: sccache strips the basedirs
+# from string literals too, so an object compiled with the source path of
+# another job would hit (gazebo-tooling/release-tools#1614).
 
 SCCACHE_HOST_ROOT=${SCCACHE_HOST_ROOT:-/srv/sccache}
 SCCACHE_HOST_BIN=${SCCACHE_HOST_BIN:-/usr/local/bin/sccache}
 SCCACHE_SHARED_DIR=${SCCACHE_HOST_ROOT}/cache
 SCCACHE_OVERLAY_ROOT=${SCCACHE_HOST_ROOT}/overlay
 SCCACHE_VOLUME_PREFIX=sccache-overlay-
+SCCACHE_CONTAINER_WORKSPACE=${SCCACHE_CONTAINER_WORKSPACE:-/home/jenkins/ws}
 
 # Validate SCCACHE_MODE and empty it when the agent has no cache
 sccache_check_host()
@@ -83,7 +91,7 @@ sccache_setup_docker_run()
   sccache_remove_overlays
   mkdir -p "${SCCACHE_SHARED_DIR}"
 
-  local volume mount_options='' rw_mode basedirs name overlay_dir
+  local volume mount_options='' rw_mode name overlay_dir
   case ${SCCACHE_MODE} in
     rw)
       volume=${SCCACHE_SHARED_DIR}
@@ -109,14 +117,6 @@ sccache_setup_docker_run()
       ;;
   esac
 
-  # Paths are hashed relative to these directories, so that jobs with
-  # different workspaces reuse each other's objects. The ABI checker builds a
-  # copy of the sources in /tmp.
-  basedirs=${WORKSPACE}
-  if [[ ${SCCACHE_MODE} == abi ]]; then
-    basedirs=/tmp:${WORKSPACE}
-  fi
-
   echo "sccache: mode ${SCCACHE_MODE} (${rw_mode}), shared cache ${SCCACHE_SHARED_DIR}"
 
   # SCCACHE_DIRECT=false in every mode: objects stored with the preprocessor
@@ -132,12 +132,30 @@ sccache_setup_docker_run()
                     -e SCCACHE_DIR=/srv/sccache \
                     -e SCCACHE_LOCAL_RW_MODE=${rw_mode} \
                     -e SCCACHE_CACHE_SIZE=$(sccache_cache_size) \
-                    -e SCCACHE_BASEDIRS=${basedirs} \
                     -e SCCACHE_DIRECT=false \
                     -e SCCACHE_CONF=/dev/null \
                     -e SCCACHE_IDLE_TIMEOUT=0 \
                     -e CMAKE_C_COMPILER_LAUNCHER=sccache \
                     -e CMAKE_CXX_COMPILER_LAUNCHER=sccache"
+}
+
+# Set CONTAINER_WORKSPACE, the path of the workspace in the build container,
+# and write it in place of the workspace path into build.sh and the
+# Dockerfile, the generated files that hold it. Call it once both are
+# complete, before docker build: the image runs its own copy of build.sh.
+sccache_set_container_workspace()
+{
+  CONTAINER_WORKSPACE=${WORKSPACE}
+  [[ -z ${SCCACHE_MODE} ]] && return 0
+
+  CONTAINER_WORKSPACE=${SCCACHE_CONTAINER_WORKSPACE}
+  local file content
+  for file in build.sh Dockerfile; do
+    content=$(< "${file}")
+    # Quoted pattern and replacement: literal strings, no glob, no &
+    printf '%s\n' "${content//"${WORKSPACE}"/"${CONTAINER_WORKSPACE}"}" > "${file}"
+  done
+  echo "sccache: the workspace is ${CONTAINER_WORKSPACE} in the build container"
 }
 
 # Append the statistics of the build to build.sh

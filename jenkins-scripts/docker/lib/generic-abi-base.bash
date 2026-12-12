@@ -46,14 +46,14 @@ echo '# END SECTION'
 fi
 
 echo '# BEGIN SECTION: fetch ${DEST_BRANCH} from ${ABI_JOB_BASE_REPO} and ${SRC_BRANCH} from ${SRC_REPO}'
-cp -a $WORKSPACE/${ABI_JOB_SOFTWARE_NAME} /tmp/${ABI_JOB_SOFTWARE_NAME}
-cd /tmp/${ABI_JOB_SOFTWARE_NAME}
+# Both branches build in the checkout of the workspace, with the paths of the
+# branch CI builds: the compiler cache only matches compiles of the same paths
+cd $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 # The base branch always comes from the upstream repository, whatever the
-# workspace clone points to
-git remote add base_repo ${ABI_JOB_BASE_REPO}
-git fetch base_repo +refs/heads/${DEST_BRANCH}:refs/remotes/base_repo/${DEST_BRANCH}
-git remote add source_repo ${SRC_REPO}
-git fetch source_repo +refs/heads/${SRC_BRANCH}:refs/remotes/source_repo/${SRC_BRANCH}
+# workspace clone points to. Fetched by URL: the workspace keeps the checkout
+# for the next build, and a remote added here would already exist there.
+git fetch ${ABI_JOB_BASE_REPO} +refs/heads/${DEST_BRANCH}:refs/remotes/base_repo/${DEST_BRANCH}
+git fetch ${SRC_REPO} +refs/heads/${SRC_BRANCH}:refs/remotes/source_repo/${SRC_BRANCH}
 # Resolve both commits once so the two builds share the same base commit even
 # if the branch moves while the job runs
 BASE_COMMIT=\$(git rev-parse base_repo/${DEST_BRANCH})
@@ -75,7 +75,7 @@ echo "Merged: \${MERGE_COMMIT}"
 echo '# END SECTION'
 
 echo '# BEGIN SECTION: compile and install branch: ${DEST_BRANCH}'
-cd /tmp/${ABI_JOB_SOFTWARE_NAME}
+cd $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 git checkout --detach \${BASE_COMMIT}
 # Install dependencies again in case packages.apt files are changed
 sudo apt install -y \$(sort -u \$(find .github/ci -iname 'packages-'$DISTRO'.apt' -o -iname 'packages.apt') | tr '\n' ' ')
@@ -86,7 +86,7 @@ cd $WORKSPACE/build
 cmake ${ABI_JOB_CMAKE_PARAMS} \\
   -DBUILD_TESTING=OFF \\
   -DCMAKE_INSTALL_PREFIX=/usr/local/destination_branch \\
-  /tmp/${ABI_JOB_SOFTWARE_NAME}
+  $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 make -j${MAKE_JOBS}
 sudo make install
 echo '# END SECTION'
@@ -94,7 +94,7 @@ echo '# END SECTION'
 echo '# BEGIN SECTION: compile and install branch: ${SRC_BRANCH} merged into ${DEST_BRANCH}'
 # Reusing the same building and source directory to save bandwith and
 # compilation time.
-cd /tmp/${ABI_JOB_SOFTWARE_NAME}
+cd $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 git checkout --detach \${MERGE_COMMIT}
 # Install dependencies again in case packages.apt files are changed
 sudo apt install -y \$(sort -u \$(find .github/ci -iname 'packages-'$DISTRO'.apt' -o -iname 'packages.apt') | tr '\n' ' ')
@@ -105,7 +105,7 @@ cd $WORKSPACE/build
 cmake ${ABI_JOB_CMAKE_PARAMS} \\
   -DBUILD_TESTING=OFF \\
   -DCMAKE_INSTALL_PREFIX=/usr/local/source_branch \\
-  /tmp/${ABI_JOB_SOFTWARE_NAME}
+  $WORKSPACE/${ABI_JOB_SOFTWARE_NAME}
 make -j${MAKE_JOBS}
 sudo make install
 echo '# END SECTION'
