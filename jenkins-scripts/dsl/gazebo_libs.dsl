@@ -599,6 +599,13 @@ branch_index.each { lib_name, distro_configs ->
                 /bin/bash -xe ./scripts/jenkins-scripts/docker/gz-abichecker.bash
                 """.stripIndent())
         } // end of steps
+        // gz-abichecker.bash exits 3 on an incompatible ABI: UNSTABLE, not
+        // FAILURE. shell() has no unstableReturn; steps and configure blocks
+        // apply in order, so the step above is the last Shell here.
+        configure { project ->
+          (project / 'builders').children().findAll { it.name() == 'hudson.tasks.Shell' }.last()
+            .appendNode('unstableReturn', 3)
+        }
       }  // end of with
     }
   }

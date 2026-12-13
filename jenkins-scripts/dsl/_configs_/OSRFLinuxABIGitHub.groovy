@@ -11,8 +11,8 @@ import javaposse.jobdsl.dsl.Job
     - concurrent builds
     - parameter: DEST_BRANCH, SRC_BRANCH
     - set description
-    - parse log for result
     - publish report in HTML
+    - archive the HTML report
 */
 
 class OSRFLinuxABIGitHub
@@ -94,14 +94,12 @@ class OSRFLinuxABIGitHub
           }
       }
 
-      // Added the checker result parser (UNSTABLE if not compatible)
+      // Archive the report too: the build page then links it as a full page,
+      // where its GitHub links open (they can't inside the HTML Publisher frame)
       configure { project ->
-           project / publishers << 'hudson.plugins.logparser.LogParserPublisher' {
-              unstableOnWarning true
-              failBuildOnError true
-              parsingRulesPath('/var/lib/jenkins/logparser_warn_on_abichecker_error')
-           }
-      } // end of configure
+        def artifacts = project / 'publishers' / 'hudson.tasks.ArtifactArchiver' / 'artifacts'
+        artifacts.setValue(artifacts.text() + ',reports/compat_report.html')
+      }
     } // end of with
   } // end of create
 } // end of class
