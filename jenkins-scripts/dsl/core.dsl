@@ -124,3 +124,24 @@ releasepy_job.with {
         scanQueueFor('ALL')
       }
 }
+
+[
+  'ros2_gazebo_pkgs-ci-default_foxy-focal-amd64',
+  'ros2_gazebo_pkgs-ci-pr_any_foxy-focal-amd64',
+  'ros2_gazebo_pkgs-install_pkg_foxy-focal-amd64',
+  'ros2_gazebo_pkgs-install_pkg_rolling-focal-amd64',
+  'ros2_gazebo_pkgs-install_pkg_stable_ros_foxy-focal-amd64',
+  'ros_gazebo_pkgs-ci-default_noetic-focal-amd64',
+  'ros_gazebo_pkgs-ci-pr_any_noetic-focal-amd64',
+  'ros_gazebo_pkgs-install_pkg_noetic-focal-amd64',
+  'ros_gazebo_pkgs-install_pkg_stable_ros_noetic-focal-amd64',
+  'test_ros_gazebo_pkgs-install_pkg_noetic-focal-amd64',
+].each { name ->
+  job(name) {
+    description('Disabled: Gazebo Classic and Ubuntu Focal are EOL.')
+    logRotator {
+      numToKeep(75)
+    }
+    disabled()
+  }
+}
