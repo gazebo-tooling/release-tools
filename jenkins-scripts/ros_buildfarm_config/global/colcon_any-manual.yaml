@@ -83,8 +83,6 @@ targets:
   ubuntu:
     resolute:
       amd64:
-    jammy:
-      amd64:
   _config:
     custom_rosdep_urls:
       - https://raw.githubusercontent.com/osrf/osrf-rosdep/master/gz/00-gazebo.list
