@@ -8,7 +8,7 @@ jenkins_job_label: docker
 jenkins_job_priority: 200  # same that pr-any
 jenkins_job_timeout: 300
 repos_files:
-- https://raw.githubusercontent.com/gazebo-tooling/gazebodistro/master/collection-harmonic.yaml
+- https://raw.githubusercontent.com/gazebo-tooling/gazebodistro/master/collection-rotary.yaml
 repositories:
   keys:
   - |
@@ -81,9 +81,7 @@ skip_rosdep_keys:
 - python3-distutils
 targets:
   ubuntu:
-    noble:
-      amd64:
-    jammy:
+    resolute:
       amd64:
   _config:
     custom_rosdep_urls:

@@ -6,7 +6,7 @@ ci_builds:
   colcon_gpu_any-manual: global/colcon_gpu_any-manual.yaml
 jenkins_url: https://build.osrfoundation.org
 notification_emails:
-- jrivero@osrfoundation.org
+- jrivero@honurobotics.com
 prerequisites:
 rosdistro_index_url: https://raw.githubusercontent.com/ros/rosdistro/master/index-v4.yaml
 type: buildfarm
