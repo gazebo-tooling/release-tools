@@ -5,9 +5,7 @@ import javaposse.jobdsl.dsl.Job
 /*
   -> OSRFWinBase
   -> GenericCompilation
-
-  Implements:
-    - compiler warning
+  -> OSRFCompilerWarnings (MsBuild)
 */
 class OSRFWinCompilation extends OSRFWinBase
 {
@@ -23,54 +21,8 @@ class OSRFWinCompilation extends OSRFWinBase
       parameters {
 	  stringParam('BUILD_TYPE', 'Release','Release|Debug compilation type for MSVC')
       }
-
-      publishers
-      {
-        configure { project ->
-          project / publishers / 'io.jenkins.plugins.analysis.core.steps.IssuesRecorder' {
-            analysisTools {
-              'io.jenkins.plugins.analysis.warnings.MsBuild' {
-                id()
-                name()
-                pattern()
-                reportEncoding()
-                skipSymbolicLinks(false)
-              }
-              if (enable_cmake_warnings) {
-                'io.jenkins.plugins.analysis.warnings.Cmake' {
-                    id()
-                    name()
-                    pattern()
-                    reportEncoding()
-                    skipSymbolicLinks(false)
-                }
-              }
-            }
-
-            sourceCodeEncoding()
-            ignoreQualityGate(false)
-            ignoreFailedBuilds(true)
-            referenceJobName()
-            healthy(0)
-            unhealthy(0)
-            minimumSeverity {
-              name('LOW')
-            }
-            filters { }
-            isEnabledForFailure(false)
-            isAggregatingResults(false)
-            isBlameDisabled(false)
-
-            qualityGates {
-              'io.jenkins.plugins.analysis.core.util.WarningsQualityGate' {
-                threshold(1.0)
-                criticality(UNSTABLE)
-                type('TOTAL')
-              }
-            }
-          }
-        }
-      }
     } // end of job
+
+    OSRFCompilerWarnings.create(job, 'MsBuild', enable_cmake_warnings)
   } // end of method createJob
 } // end of class
