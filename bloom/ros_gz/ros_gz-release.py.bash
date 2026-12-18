@@ -1,5 +1,5 @@
 #!/bin/bash
-# Launch all the suite of ros_gazebo_pkgs:
+# Launch all the suite of ros_gz packages:
 # Usage: ros_gz-release.py.bash <version>
 
 # Knowing Script dir beware of symlink
