@@ -51,13 +51,6 @@ class Globals
 
    static gpu_by_distro  = [ bionic  : [ 'nvidia' ]]
 
-   static ros_ci = [ 'noetic'   : ['focal'] ,
-                     'foxy'     : ['focal']]
-
-   // This should be in sync with archive_library
-   static gz_version_by_rosdistro = [ 'noetic'   : ['11'] ,
-                                      'foxy'     : ['11']]
-
    static String ign2gz(String str) {
      str = str.replaceAll("ignitionrobotics","gazebosim")
      str = str.replaceAll("ign-gazebo","gz-sim")
@@ -65,21 +58,6 @@ class Globals
      // gz-gazebo instead of gz-sim
      str = str.replaceAll("gz-gazebo","gz-sim")
      return str.replaceAll("ign-","gz-")
-   }
-
-   static ArrayList get_ros_distros_by_ubuntu_distro(String ubuntu_distro)
-   {
-      ArrayList result = []
-
-      ros_ci.each { ros_distro, ubuntu_distros_in_ci ->
-        ubuntu_distros_in_ci.each { ub_distro_in_ci ->
-          if ("${ub_distro_in_ci}" == "${ubuntu_distro}") {
-            result.add(ros_distro)
-          }
-        }
-      }
-
-      return result
    }
 
    static String get_emails()
@@ -132,11 +110,6 @@ class Globals
    static ArrayList get_all_supported_gpus()
    {
     return get_ci_gpu() + [ 'intel' ]
-   }
-
-   static ArrayList get_ros_suported_distros()
-   {
-     return [ 'melodic', 'noetic' ]
    }
 
    static String nontest_label(String original_label) {
