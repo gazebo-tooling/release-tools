@@ -89,6 +89,8 @@ jobs:
     runs-on: ubuntu-latest
     name: Commit logs and publish diffs
     needs: xml_generation
+    # Fork PRs get a read-only token and their branch is not in this repo
+    if: github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       contents: write
       pull-requests: write
