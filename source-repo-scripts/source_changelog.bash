@@ -29,7 +29,7 @@ for COMMIT in $COMMITS
 do
   TITLE_FULL=$(git log --format="%s" -n 1 $COMMIT)
   TITLE=${TITLE_FULL% (\#*)}
-  PR=${TITLE_FULL#*\#}
+  PR=${TITLE_FULL##*\#}
   PR=${PR%)}
 
   echo "1. $TITLE"
